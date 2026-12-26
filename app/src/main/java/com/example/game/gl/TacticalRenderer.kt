@@ -73,7 +73,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     private var lastNs = System.nanoTime()
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES30.glClearColor(0.46f, 0.49f, 0.53f, 1.0f)
+        GLES30.glClearColor(0.14f, 0.16f, 0.19f, 1.0f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glCullFace(GLES30.GL_BACK)
@@ -195,7 +195,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         val baseFov = Math3D.lerp(68f, targetAdsFov, anim.adsBlend) + anim.camFovOffset - anim.autoFireZoom - anim.headshotZoom
         val fov = if (engine.phase == GamePhase.TITLE) 58f else baseFov.coerceIn(30f, 82f)
         Matrix.perspectiveM(projMat, 0, fov, aspect, 0.1f, 95f)
-        Matrix.perspectiveM(weaponProjMat, 0, if (engine.phase == GamePhase.TITLE) 52f else 56f, aspect, 0.03f, 5f)
+        Matrix.perspectiveM(weaponProjMat, 0, if (engine.phase == GamePhase.TITLE) 52f else 58f, aspect, 0.03f, 5f)
 
         // Camera position & look matrix (dramatic slow orbit on title screen!)
         val camX: Float; val camY: Float; val camZ: Float
@@ -281,15 +281,15 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniform1i(uShadowEnabled, if (shadowReady) 1 else 0)
         GLES30.glUniformMatrix4fv(uLightVP, 1, false, lightVPMat, 0)
         GLES30.glUniform3f(uCamPos, camX, camY, camZ)
-        GLES30.glUniform3f(uLightDir, 0.24f, 0.94f, 0.24f)
-        GLES30.glUniform3f(uLightColor, 1.95f, 1.96f, 1.98f) // crisp overhead skylight daylight
+        GLES30.glUniform3f(uLightDir, 0.28f, 0.92f, 0.26f)
+        GLES30.glUniform3f(uLightColor, 2.10f, 2.08f, 2.02f) // crisp overhead skylight daylight
         GLES30.glUniform3f(uFillDir, -0.55f, 0.45f, -0.68f)
-        GLES30.glUniform3f(uFillColor, 0.85f, 0.92f, 1.02f) // soft cool warehouse fill
+        GLES30.glUniform3f(uFillColor, 0.48f, 0.55f, 0.65f) // cool industrial warehouse fill
         GLES30.glUniform3f(uPointPos, engine.pointLightX, engine.pointLightY, engine.pointLightZ)
         GLES30.glUniform3f(uPointColor, engine.pointLightR, engine.pointLightG, engine.pointLightB)
         GLES30.glUniform1f(uPointIntensity, engine.pointLightIntensity)
-        GLES30.glUniform3f(uFogColor, 0.44f, 0.47f, 0.51f)
-        GLES30.glUniform1f(uFogDensity, 0.009f)
+        GLES30.glUniform3f(uFogColor, 0.18f, 0.20f, 0.23f)
+        GLES30.glUniform1f(uFogDensity, 0.011f)
         GLES30.glUniform1f(uIsViewModel, 0.0f)
 
         Matrix.setIdentityM(modelMat, 0)
@@ -422,10 +422,10 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniform1i(uShadowEnabled, 0)
         GLES30.glUniformMatrix4fv(uLightVP, 1, false, identityMat, 0)
         GLES30.glUniform3f(uCamPos, 0f, 0f, 0f)
-        GLES30.glUniform3f(uLightDir, 0.32f, 0.88f, 0.45f)
-        GLES30.glUniform3f(uLightColor, 2.25f, 2.26f, 2.30f)
+        GLES30.glUniform3f(uLightDir, 0.34f, 0.88f, 0.42f)
+        GLES30.glUniform3f(uLightColor, 2.20f, 2.18f, 2.12f)
         GLES30.glUniform3f(uFillDir, -0.65f, 0.30f, 0.48f)
-        GLES30.glUniform3f(uFillColor, 0.96f, 1.05f, 1.18f)
+        GLES30.glUniform3f(uFillColor, 0.58f, 0.66f, 0.78f)
         // Bright local muzzle flash illumination kissing the weapon rails & hands!
         val flashLight = if (engine.muzzleFlashTimer > 0f) engine.pointLightIntensity * 0.9f else 0f
         GLES30.glUniform3f(uPointPos, 0f, 0.04f, -0.65f)

@@ -178,25 +178,33 @@ float calcShadow(vec4 sp, vec3 N, vec3 L) {
 
 void main() {
     vec4 texCol = (uUseTex == 1) ? texture(uTex, vUv) : vec4(1.0);
-    vec3 albedo = uBaseColor.rgb * texCol.rgb;
+    // Decode sRGB procedural textures into linear space so ACES + gamma encode never washes out the scene
+    vec3 texLin = (uUseTex == 1) ? pow(max(texCol.rgb, vec3(0.0)), vec3(2.2)) : vec3(1.0);
+    vec3 albedo = uBaseColor.rgb * texLin;
     float alpha = uBaseColor.a * texCol.a;
 
     vec3 N = normalize(vWorldNormal);
     float rough = uRoughness;
     if (uUseTex == 1) {
         float lum = dot(texCol.rgb, vec3(0.299, 0.587, 0.114));
-        // Wet floor / brushed metal roughness contrast
-        rough = clamp(uRoughness + (0.5 - lum) * 0.34, 0.06, 0.95);
-        // Micro-surface bump perturbation from screen-space derivatives
+        rough = clamp(uRoughness + (0.5 - lum) * 0.28, 0.08, 0.95);
+        // Smooth, noise-free Mikkelsen surface-gradient bump (never normalizes tiny 2x2 quad noise!)
         if (uBumpStrength > 0.001) {
             float dHdx = dFdx(lum);
             float dHdy = dFdy(lum);
             vec3 dPdx = dFdx(vWorldPos);
             vec3 dPdy = dFdy(vWorldPos);
-            vec3 g = cross(N, dPdy) * dHdx + cross(dPdx, N) * dHdy;
-            float gLen = length(g);
-            if (gLen > 1e-4) {
-                N = normalize(N - (g / gLen) * min(gLen * 10.0, 1.0) * uBumpStrength);
+            vec3 r1 = cross(dPdy, N);
+            vec3 r2 = cross(N, dPdx);
+            float fDet = dot(dPdx, r1);
+            if (abs(fDet) > 1e-10) {
+                float distFade = (uIsViewModel < 0.5) ? (1.0 / (1.0 + length(uCamPos - vWorldPos) * 0.18)) : 1.0;
+                vec3 surfGrad = sign(fDet) * (dHdx * r1 + dHdy * r2) / max(abs(fDet), 1e-6);
+                float bScale = (uIsViewModel > 0.5) ? 0.0022 : 0.015;
+                vec3 bOff = surfGrad * (uBumpStrength * bScale * distFade);
+                float bLen = length(bOff);
+                if (bLen > 0.24) bOff *= (0.24 / bLen);
+                N = normalize(N - bOff);
             }
         }
     }
@@ -204,26 +212,26 @@ void main() {
     vec3 V = normalize(uCamPos - vWorldPos);
     vec3 F0 = mix(vec3(0.04), albedo, uMetallic);
 
-    // Daylight skylight hemisphere ambient + subtle ground-contact AO near floor corners
+    // High-contrast industrial daylight skylight ambient + grounded corner AO
     float upFactor = N.y * 0.5 + 0.5;
-    vec3 hemi = mix(vec3(0.24, 0.26, 0.28), vec3(0.66, 0.70, 0.76), upFactor);
+    vec3 hemi = mix(vec3(0.055, 0.060, 0.068), vec3(0.24, 0.26, 0.30), upFactor);
     float ao = 1.0;
-    if (uIsViewModel < 0.5 && vWorldPos.y < 0.65) {
+    if (uIsViewModel < 0.5 && vWorldPos.y < 0.85) {
         float edgeWall = min(11.0 - abs(vWorldPos.x), abs(vWorldPos.z + 40.0));
-        ao = clamp(0.72 + edgeWall * 0.20, 0.72, 1.0);
+        ao = clamp(0.46 + edgeWall * 0.28, 0.46, 1.0);
     }
-    vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.42);
+    vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.45);
 
-    // Daylight skylight specular environment reflection
+    // Overhead skylight specular environment reflection
     vec3 R = reflect(-V, N);
     float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(14.0, 2.0, rough));
     float fres = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 4.0);
-    vec3 envColor = mix(vec3(0.16, 0.18, 0.21), vec3(0.86, 0.90, 0.96), envSpec);
-    ambient += envColor * mix(fres * 0.26, 0.78, uMetallic) * (1.0 - rough * 0.72);
+    vec3 envColor = mix(vec3(0.035, 0.040, 0.048), vec3(0.48, 0.52, 0.58), envSpec);
+    ambient += envColor * mix(fres * 0.18, 0.58, uMetallic) * (1.0 - rough * 0.72);
 
     vec3 L = normalize(uLightDir);
     float shadow = (uIsViewModel < 0.5) ? calcShadow(vShadowPos, N, L) : 1.0;
-    shadow = mix(0.42, 1.0, shadow);
+    shadow = mix(0.22, 1.0, shadow);
 
     vec3 color = ambient;
     color += evalDirLight(N, V, L, uLightColor, albedo, F0, uMetallic, rough) * shadow;
@@ -239,19 +247,19 @@ void main() {
         }
     }
 
-    // Crisp metallic rim sheen
-    float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.6);
-    color += vec3(0.45, 0.50, 0.56) * rim * (0.14 + uMetallic * 0.52);
+    // Subtle metallic edge rim sheen
+    float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.8);
+    color += vec3(0.32, 0.36, 0.42) * rim * (0.06 + uMetallic * 0.40);
 
     color += uEmissiveColor * uEmissive;
 
     if (uIsViewModel < 0.5) {
         float dist = length(uCamPos - vWorldPos);
         float fogAmt = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-        color = mix(color, uFogColor, clamp(fogAmt, 0.0, 0.65));
+        color = mix(color, uFogColor, clamp(fogAmt, 0.0, 0.52));
     }
 
-    // ACES filmic tone mapping
+    // ACES filmic tone mapping + sRGB encode
     color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
     color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
     fragColor = vec4(color, alpha);

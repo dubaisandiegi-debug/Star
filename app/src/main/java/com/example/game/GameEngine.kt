@@ -241,11 +241,13 @@ class GameEngine(context: Context) {
 
     fun addLookDelta(dx: Float, dy: Float) {
         if (phase != GamePhase.PLAYING) return
+        val cdx = Math3D.clamp(dx, -80f, 80f)
+        val cdy = Math3D.clamp(dy, -80f, 80f)
         val adsMul = if (wantsAds) 0.58f else 1.0f
         val sensScale = 0.14f * sensitivity * adsMul
-        yaw += dx * sensScale
-        pitch = Math3D.clamp(pitch - dy * sensScale, -55f, 65f)
-        animator.addLookSway(dx * sensScale * 2.1f, dy * sensScale * 2.1f)
+        yaw += cdx * sensScale
+        pitch = Math3D.clamp(pitch - cdy * sensScale, -55f, 65f)
+        animator.addLookSway(cdx * sensScale, cdy * sensScale)
     }
 
     fun setFiring(held: Boolean) {
@@ -409,7 +411,7 @@ class GameEngine(context: Context) {
             targetVelX = (tmpRight[0] * ix + tmpFwd[0] * iy) * speed
             targetVelZ = (tmpRight[2] * ix + tmpFwd[2] * iy) * speed
         }
-        val accelRate = if (moveLen > 0.04f) 12.0f else 9.5f
+        val accelRate = if (moveLen > 0.04f) 14.5f else 12.5f
         moveVelX = Math3D.expDecay(moveVelX, targetVelX, accelRate, moveDt)
         moveVelZ = Math3D.expDecay(moveVelZ, targetVelZ, accelRate, moveDt)
         val velSpeed = sqrt(moveVelX * moveVelX + moveVelZ * moveVelZ)

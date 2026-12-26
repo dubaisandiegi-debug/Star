@@ -33,7 +33,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
         val matCrate = MaterialDef(0.96f, 0.97f, 0.98f, metallic = 0.46f, roughness = 0.50f, textureId = tex.steelCrate, bumpStrength = 0.40f)
         val matPallet = MaterialDef(0.95f, 0.96f, 0.98f, metallic = 0.42f, roughness = 0.48f, textureId = tex.palletPlate, bumpStrength = 0.34f)
         val matHelmet = MaterialDef(0.96f, 0.94f, 0.90f, metallic = 0.12f, roughness = 0.58f, textureId = tex.helmetTan, bumpStrength = 0.32f)
-        val matExit = MaterialDef(0.18f, 0.90f, 0.46f, emissive = 1.4f, emissiveR = 0.12f, emissiveG = 0.95f, emissiveB = 0.42f)
+        val matExit = MaterialDef(0.04f, 0.35f, 0.18f, emissive = 0.65f, emissiveR = 0.08f, emissiveG = 0.78f, emissiveB = 0.34f)
         val matLaneYellow = MaterialDef(0.86f, 0.68f, 0.14f, metallic = 0.02f, roughness = 0.72f)
 
         // Floor (poured daylight concrete with expansion joints)
@@ -121,17 +121,17 @@ class EnvironmentScene(tex: ProceduralTextures) {
         colliders.add(AABB(2.67f, 0f, -4.92f, 4.63f, 1.02f, -3.48f))
         staticParts.add(MeshPart(palletBuilder.build(), matPallet))
 
-        // Showcase tan Altyn ballistic visor helmet prop resting on the right pallet stack
+        // Showcase true-scale tan Altyn ballistic visor helmet prop resting flush on the right pallet stack (top y ~ 1.005)
         staticParts.add(MeshPart(MeshBuilder().apply {
-            addSphere(3.55f, 1.50f, -4.20f, 0.50f, 0.50f, 0.52f, rings = 14, sectors = 18)
+            addSphere(3.45f, 1.195f, -4.20f, 0.195f, 0.205f, 0.205f, rings = 14, sectors = 18)
             // Front ballistic visor shield facing left (-X)
-            addBox(3.10f, 1.48f, -4.20f, 0.14f, 0.24f, 0.62f)
+            addBox(3.265f, 1.185f, -4.20f, 0.075f, 0.115f, 0.28f)
         }.build(), matHelmet))
 
         // Subtle recessed dark eye-slit inside the right pallet Altyn helmet visor
         staticParts.add(MeshPart(MeshBuilder().apply {
-            addBox(3.02f, 1.48f, -4.20f, 0.04f, 0.10f, 0.48f)
-        }.build(), MaterialDef(0.10f, 0.11f, 0.13f, metallic = 0.72f, roughness = 0.30f)))
+            addBox(3.224f, 1.185f, -4.20f, 0.016f, 0.046f, 0.22f)
+        }.build(), MaterialDef(0.06f, 0.07f, 0.08f, metallic = 0.72f, roughness = 0.28f)))
 
         // Exit sign on far downrange wall
         staticParts.add(MeshPart(MeshBuilder().apply {
