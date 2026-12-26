@@ -1,0 +1,101 @@
+package com.example.game
+
+enum class GamePhase {
+    TITLE,
+    PLAYING,
+    PAUSED
+}
+
+enum class WeaponType(
+    val displayName: String,
+    val magSize: Int,
+    val reserveStart: Int,
+    val fireInterval: Float,
+    val damage: Float,
+    val headshotMultiplier: Float,
+    val reloadTimeTactical: Float,
+    val reloadTimeEmpty: Float,
+    val adsFov: Float,
+    val supportsSuppressor: Boolean
+) {
+    M4A1(
+        displayName = "M4A1 SOPMOD",
+        magSize = 30,
+        reserveStart = 180,
+        fireInterval = 0.082f, // ~730 RPM crisp tactical cadence
+        damage = 38f,
+        headshotMultiplier = 2.6f,
+        reloadTimeTactical = 1.65f,
+        reloadTimeEmpty = 2.25f,
+        adsFov = 46f,
+        supportsSuppressor = true
+    ),
+    USPS(
+        displayName = "USP-S TACTICAL",
+        magSize = 12,
+        reserveStart = 60,
+        fireInterval = 0.165f,
+        damage = 34f,
+        headshotMultiplier = 3.0f,
+        reloadTimeTactical = 1.25f,
+        reloadTimeEmpty = 1.68f,
+        adsFov = 54f,
+        supportsSuppressor = false // integrated spy suppressor
+    ),
+    KARAMBIT(
+        displayName = "KARAMBIT",
+        magSize = 0,
+        reserveStart = 0,
+        fireInterval = 0.42f,
+        damage = 120f,
+        headshotMultiplier = 1.5f,
+        reloadTimeTactical = 0f,
+        reloadTimeEmpty = 0f,
+        adsFov = 66f,
+        supportsSuppressor = false
+    )
+}
+
+enum class FireMode(val label: String) {
+    AUTO("AUTO"),
+    BURST("BURST"),
+    SEMI("SEMI")
+}
+
+data class HudSnapshot(
+    val phase: GamePhase = GamePhase.TITLE,
+    val weapon: WeaponType = WeaponType.M4A1,
+    val fireMode: FireMode = FireMode.AUTO,
+    val ammoInMag: Int = 30,
+    val ammoReserve: Int = 180,
+    val maxMag: Int = 30,
+    val m4Suppressed: Boolean = false,
+    val isReloading: Boolean = false,
+    val reloadProgress: Float = 0f,
+    val isSwitching: Boolean = false,
+    val isAds: Boolean = false,
+    val adsBlend: Float = 0f,
+    val isCrouching: Boolean = false,
+    val isFocusActive: Boolean = false,
+    val focusEnergy: Float = 1f,
+    val crosshairSpread: Float = 0.15f,
+    val hitMarkerAlpha: Float = 0f,
+    val hitMarkerCrit: Boolean = false,
+    val killFeedText: String = "",
+    val killFeedAlpha: Float = 0f,
+    val score: Int = 0,
+    val bestScore: Int = 0,
+    val wave: Int = 1,
+    val streak: Int = 0,
+    val kills: Int = 0,
+    val headshots: Int = 0,
+    val shotsFired: Int = 0,
+    val shotsHit: Int = 0,
+    val fps: Int = 60,
+    val isMuted: Boolean = false,
+    val sensitivity: Float = 1.0f,
+    val healthVignette: Float = 0f
+) {
+    val accuracyPercent: Int
+        get() = if (shotsFired <= 0) 100 else ((shotsHit * 100) / shotsFired).coerceIn(0, 100)
+}

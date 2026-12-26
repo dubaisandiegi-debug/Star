@@ -1,0 +1,6 @@
+{
+  "name": "Black Site",
+  "description": "Realistic 3D tactical spy FPS featuring an articulated M4A1 Carbine, suppressed USP-S sidearm, Karambit blade, authentic audio, rich reload and switch animations, recoil physics, and slow-mo Agent Focus.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
