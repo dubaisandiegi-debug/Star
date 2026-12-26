@@ -206,9 +206,11 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             camZ = 2.6f
             Matrix.setLookAtM(viewMat, 0, camX, camY, camZ, sin(t * 0.18f) * 1.4f, 1.45f, -18f, 0f, 1f, 0f)
         } else {
-            camX = engine.playerX + anim.camShakeX
+            val yawRad = (engine.yaw + anim.camRecoilYaw) * Math3D.DEG_TO_RAD
+            val pushBack = anim.camPushZ.coerceIn(0f, 0.088f)
+            camX = engine.playerX + anim.camShakeX - sin(yawRad) * pushBack
             camY = engine.playerY + anim.camShakeY
-            camZ = engine.playerZ
+            camZ = engine.playerZ + cos(yawRad) * pushBack
             Math3D.forwardFromYawPitch(engine.yaw + anim.camRecoilYaw, engine.pitch + anim.camRecoilPitch, tmpVec)
             val rollRad = anim.camRoll * Math3D.DEG_TO_RAD
             Matrix.setLookAtM(

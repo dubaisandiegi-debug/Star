@@ -229,20 +229,26 @@ class ProceduralTextures {
         val s = 256
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(168, 174, 182))
+        c.drawColor(Color.rgb(142, 148, 156))
         val p = Paint()
         val rng = Random(303)
-        // Brushed parkerized aluminum/steel grain + subtle edge wear specks
-        for (i in 0 until 700) {
-            val v = rng.nextInt(130, 228)
-            p.color = Color.argb(rng.nextInt(26, 62), v, v, v + 4)
+        // Brushed parkerized aluminum/steel grain + subtle machined tool marks
+        for (i in 0 until 950) {
+            val v = rng.nextInt(104, 232)
+            p.color = Color.argb(rng.nextInt(28, 72), v, v, v + 4)
             val y = rng.nextFloat() * s
             val x = rng.nextFloat() * s
-            c.drawLine(x, y, x + rng.nextFloat() * 80f + 12f, y, p)
+            c.drawLine(x, y, x + rng.nextFloat() * 88f + 10f, y, p)
         }
-        for (i in 0 until 120) {
-            p.color = Color.argb(46, 220, 226, 232)
-            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 3f + 1f, p)
+        // Fine milled edge highlight lines & micro-pitting for realistic metallic relief
+        p.color = Color.argb(44, 224, 230, 238)
+        c.drawRect(0f, 0f, s.toFloat(), 3f, p)
+        c.drawRect(0f, s * 0.5f, s.toFloat(), s * 0.5f + 2f, p)
+        p.color = Color.argb(56, 62, 66, 72)
+        c.drawRect(0f, s * 0.5f - 2f, s.toFloat(), s * 0.5f, p)
+        for (i in 0 until 160) {
+            p.color = Color.argb(48, 228, 234, 240)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 2.6f + 0.8f, p)
         }
         return bmp
     }
@@ -460,21 +466,31 @@ class ProceduralTextures {
         val s = 256
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(42, 45, 50))
-        val p = Paint()
+        c.drawColor(Color.rgb(34, 37, 42))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val rng = Random(1111)
-        for (i in 0 until 180) {
-            val v = rng.nextInt(32, 66)
-            p.color = Color.argb(42, v, v + 2, v + 4)
+        for (i in 0 until 240) {
+            val v = rng.nextInt(24, 62)
+            p.color = Color.argb(46, v, v + 2, v + 4)
             c.drawLine(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * s, p)
         }
+        // Anodized bezel trim & Torx screw heads
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 4f
+        p.color = Color.argb(90, 140, 148, 158)
+        c.drawRect(14f, 14f, s - 14f, s - 14f, p)
+        p.style = Paint.Style.FILL
+        p.color = Color.rgb(168, 174, 184)
+        for (pt in arrayOf(34f to 42f, 222f to 42f, 34f to 214f, 222f to 214f)) {
+            c.drawCircle(pt.first, pt.second, 7f, p)
+        }
         // Signature yellow laser warning decal sticker on EOTech EXPS3 hood
-        p.color = Color.rgb(228, 198, 36)
+        p.color = Color.rgb(232, 200, 34)
         c.drawRect(72f, 96f, 136f, 152f, p)
-        p.color = Color.rgb(24, 24, 26)
-        c.drawRect(80f, 110f, 128f, 114f, p)
-        c.drawRect(80f, 122f, 120f, 126f, p)
-        c.drawRect(80f, 134f, 124f, 138f, p)
+        p.color = Color.rgb(20, 22, 24)
+        c.drawRect(80f, 110f, 128f, 115f, p)
+        c.drawRect(80f, 122f, 120f, 127f, p)
+        c.drawRect(80f, 134f, 124f, 139f, p)
         return bmp
     }
 

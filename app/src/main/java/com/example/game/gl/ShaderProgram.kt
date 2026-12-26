@@ -200,10 +200,10 @@ void main() {
             if (abs(fDet) > 1e-10) {
                 float distFade = (uIsViewModel < 0.5) ? (1.0 / (1.0 + length(uCamPos - vWorldPos) * 0.18)) : 1.0;
                 vec3 surfGrad = sign(fDet) * (dHdx * r1 + dHdy * r2) / max(abs(fDet), 1e-6);
-                float bScale = (uIsViewModel > 0.5) ? 0.0022 : 0.015;
+                float bScale = (uIsViewModel > 0.5) ? 0.0044 : 0.015;
                 vec3 bOff = surfGrad * (uBumpStrength * bScale * distFade);
                 float bLen = length(bOff);
-                if (bLen > 0.24) bOff *= (0.24 / bLen);
+                if (bLen > 0.28) bOff *= (0.28 / bLen);
                 N = normalize(N - bOff);
             }
         }
@@ -214,20 +214,20 @@ void main() {
 
     // High-contrast industrial daylight skylight ambient + grounded corner AO
     float upFactor = N.y * 0.5 + 0.5;
-    vec3 hemi = mix(vec3(0.055, 0.060, 0.068), vec3(0.24, 0.26, 0.30), upFactor);
+    vec3 hemi = mix(vec3(0.048, 0.052, 0.060), vec3(0.24, 0.26, 0.30), upFactor);
     float ao = 1.0;
     if (uIsViewModel < 0.5 && vWorldPos.y < 0.85) {
         float edgeWall = min(11.0 - abs(vWorldPos.x), abs(vWorldPos.z + 40.0));
         ao = clamp(0.46 + edgeWall * 0.28, 0.46, 1.0);
     }
-    vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.45);
+    vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.52);
 
     // Overhead skylight specular environment reflection
     vec3 R = reflect(-V, N);
-    float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(14.0, 2.0, rough));
+    float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(16.0, 2.4, rough));
     float fres = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 4.0);
-    vec3 envColor = mix(vec3(0.035, 0.040, 0.048), vec3(0.48, 0.52, 0.58), envSpec);
-    ambient += envColor * mix(fres * 0.18, 0.58, uMetallic) * (1.0 - rough * 0.72);
+    vec3 envColor = mix(vec3(0.025, 0.030, 0.038), vec3(0.52, 0.56, 0.62), envSpec);
+    ambient += envColor * mix(fres * 0.16, 0.56, uMetallic) * (1.0 - rough * 0.78);
 
     vec3 L = normalize(uLightDir);
     float shadow = (uIsViewModel < 0.5) ? calcShadow(vShadowPos, N, L) : 1.0;
@@ -248,8 +248,8 @@ void main() {
     }
 
     // Subtle metallic edge rim sheen
-    float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.8);
-    color += vec3(0.32, 0.36, 0.42) * rim * (0.06 + uMetallic * 0.40);
+    float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.6);
+    color += vec3(0.36, 0.40, 0.46) * rim * (0.05 + uMetallic * 0.44);
 
     color += uEmissiveColor * uEmissive;
 

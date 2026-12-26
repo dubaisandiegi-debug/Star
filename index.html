@@ -609,10 +609,10 @@ void main() {
       if (abs(fDet) > 1e-10) {
         float distFade = (uIsViewModel < 0.5) ? (1.0 / (1.0 + length(uCamPos - vWorldPos) * 0.18)) : 1.0;
         vec3 surfGrad = sign(fDet) * (dHdx * r1 + dHdy * r2) / max(abs(fDet), 1e-6);
-        float bScale = (uIsViewModel > 0.5) ? 0.0022 : 0.015;
+        float bScale = (uIsViewModel > 0.5) ? 0.0044 : 0.015;
         vec3 bOff = surfGrad * (uBumpStrength * bScale * distFade);
         float bLen = length(bOff);
-        if (bLen > 0.24) bOff *= (0.24 / bLen);
+        if (bLen > 0.28) bOff *= (0.28 / bLen);
         N = normalize(N - bOff);
       }
     }
@@ -620,18 +620,18 @@ void main() {
   vec3 V = normalize(uCamPos - vWorldPos);
   vec3 F0 = mix(vec3(0.04), albedo, uMetallic);
   float upFactor = N.y * 0.5 + 0.5;
-  vec3 hemi = mix(vec3(0.055, 0.060, 0.068), vec3(0.24, 0.26, 0.30), upFactor);
+  vec3 hemi = mix(vec3(0.048, 0.052, 0.060), vec3(0.24, 0.26, 0.30), upFactor);
   float ao = 1.0;
   if (uIsViewModel < 0.5 && vWorldPos.y < 0.85) {
     float edgeWall = min(11.0 - abs(vWorldPos.x), abs(vWorldPos.z + 40.0));
     ao = clamp(0.46 + edgeWall * 0.28, 0.46, 1.0);
   }
-  vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.45);
+  vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.52);
   vec3 R = reflect(-V, N);
-  float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(14.0, 2.0, rough));
+  float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(18.0, 2.5, rough));
   float fres = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 4.0);
-  vec3 envColor = mix(vec3(0.035, 0.040, 0.048), vec3(0.48, 0.52, 0.58), envSpec);
-  ambient += envColor * mix(fres * 0.18, 0.58, uMetallic) * (1.0 - rough * 0.72);
+  vec3 envColor = mix(vec3(0.025, 0.030, 0.038), vec3(0.55, 0.60, 0.68), envSpec);
+  ambient += envColor * mix(fres * 0.16, 0.64, uMetallic) * (1.0 - rough * 0.76);
   vec3 L = normalize(uLightDir);
   float shadow = (uIsViewModel < 0.5) ? calcShadow(vShadowPos, N, L) : 1.0;
   shadow = mix(0.22, 1.0, shadow);
@@ -645,7 +645,7 @@ void main() {
     if (atten > 0.003) color += evalDirLight(N, V, normalize(toP), uPointColor * atten, albedo, F0, uMetallic, rough);
   }
   float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.8);
-  color += vec3(0.32, 0.36, 0.42) * rim * (0.06 + uMetallic * 0.40);
+  color += vec3(0.36, 0.40, 0.46) * rim * (0.06 + uMetallic * 0.46);
   color += uEmissiveColor * uEmissive;
   if (uIsViewModel < 0.5) {
     float dist = length(uCamPos - vWorldPos);
@@ -831,13 +831,15 @@ const TEX = {
     }
   }),
   gunmetal: makeTex(256, true, (ctx, s) => {
-    ctx.fillStyle = 'rgb(168,174,182)'; ctx.fillRect(0,0,s,s);
-    for (let i=0;i<900;i++) {
-      const v = 130 + Math.floor(rand()*98);
-      ctx.strokeStyle = `rgba(${v},${v},${v+4},0.22)`; ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgb(142,148,156)'; ctx.fillRect(0,0,s,s);
+    for (let i=0;i<950;i++) {
+      const v = 102 + Math.floor(rand()*108);
+      ctx.strokeStyle = `rgba(${v},${v},${v+4},0.26)`; ctx.lineWidth = 1;
       const x = rand()*s, y = rand()*s;
-      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+12+rand()*80,y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+14+rand()*86,y); ctx.stroke();
     }
+    ctx.fillStyle='rgba(42,46,52,0.55)'; ctx.fillRect(0,126,s,4);
+    ctx.fillStyle='rgba(218,224,232,0.35)'; ctx.fillRect(0,130,s,2);
     for (let i=0;i<140;i++) {
       ctx.fillStyle='rgba(220,226,232,0.18)'; ctx.beginPath(); ctx.arc(rand()*s,rand()*s,1+rand()*3,0,Math.PI*2); ctx.fill();
     }
@@ -917,11 +919,17 @@ const TEX = {
     for (let k=0;k<s;k+=16) { ctx.beginPath(); ctx.moveTo(0,k); ctx.lineTo(s,k); ctx.moveTo(k,0); ctx.lineTo(k,s); ctx.stroke(); }
   }),
   eotechHood: makeTex(256, false, (ctx, s) => {
-    ctx.fillStyle='rgb(42,45,50)'; ctx.fillRect(0,0,s,s);
-    for (let i=0;i<180;i++) { const v=32+Math.floor(rand()*34); ctx.strokeStyle=`rgba(${v},${v+2},${v+4},0.16)`; ctx.beginPath(); ctx.moveTo(rand()*s,rand()*s); ctx.lineTo(rand()*s,rand()*s); ctx.stroke(); }
+    ctx.fillStyle='rgb(34,37,42)'; ctx.fillRect(0,0,s,s);
+    for (let i=0;i<220;i++) { const v=24+Math.floor(rand()*42); ctx.strokeStyle=`rgba(${v},${v+2},${v+4},0.20)`; ctx.beginPath(); ctx.moveTo(rand()*s,rand()*s); ctx.lineTo(rand()*s,rand()*s); ctx.stroke(); }
+    ctx.strokeStyle='rgba(74,80,88,0.65)'; ctx.lineWidth=6; ctx.strokeRect(12,12,s-24,s-24);
+    for (const [sx,sy] of [[34,34],[s-34,34],[34,s-34],[s-34,s-34]]) {
+      ctx.fillStyle='rgb(138,144,152)'; ctx.beginPath(); ctx.arc(sx,sy,7,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='rgb(26,28,32)'; ctx.beginPath(); ctx.arc(sx,sy,3.5,0,Math.PI*2); ctx.fill();
+    }
     ctx.fillStyle='rgb(228,198,36)'; ctx.fillRect(72,96,64,56);
-    ctx.fillStyle='rgb(24,24,26)';
-    ctx.fillRect(80,110,48,4); ctx.fillRect(80,122,40,4); ctx.fillRect(80,134,44,4);
+    ctx.strokeStyle='rgb(20,20,22)'; ctx.lineWidth=3; ctx.strokeRect(72,96,64,56);
+    ctx.fillStyle='rgb(20,20,22)';
+    ctx.fillRect(80,108,48,5); ctx.fillRect(80,121,40,5); ctx.fillRect(80,134,44,5);
   }),
   holoReticle: makeTex(256, false, (ctx, s) => {
     ctx.clearRect(0,0,s,s);
@@ -1143,49 +1151,70 @@ const QUAD_MESH = (()=>{const b=new MeshBuilder();b.addCenteredQuadXY(1,1,0);ret
 
 // === REALISTIC PARKERIZED M4A1 SOPMOD II, USP-S, KARAMBIT + OLIVE GLOVES & CAMO SLEEVES ===
 const MAT = {
-  parkerized:   mat(0.20,0.21,0.23,{metal:0.84,rough:0.38,tex:TEX.gunmetal,ux:2.5,uy:2.5,bump:0.36}),
-  machined:     mat(0.36,0.38,0.42,{metal:0.92,rough:0.24,tex:TEX.gunmetal,ux:3,uy:1.5,bump:0.28}),
-  brightSteel:  mat(0.54,0.57,0.62,{metal:0.95,rough:0.20,tex:TEX.gunmetal,ux:2,uy:2,bump:0.20}),
-  barrelDark:   mat(0.16,0.17,0.19,{metal:0.90,rough:0.30,tex:TEX.gunmetal,bump:0.25}),
-  polymer:      mat(0.14,0.145,0.155,{metal:0.06,rough:0.72,tex:TEX.polymer,ux:2.5,uy:2.5,bump:0.42}),
-  rubberButton: mat(0.065,0.070,0.078,{metal:0.02,rough:0.88,tex:TEX.polymer,ux:3,uy:3,bump:0.35}),
-  nvButton:     mat(0.16,0.44,0.24,{metal:0.18,rough:0.52}),
-  coyoteTan:    mat(0.46,0.39,0.28,{metal:0.10,rough:0.62,tex:TEX.polymer,bump:0.30}),
-  eotechHood:   mat(0.95,0.95,0.96,{metal:0.55,rough:0.42,tex:TEX.eotechHood,bump:0.24}),
-  chrome:       mat(0.76,0.79,0.84,{metal:0.96,rough:0.16,tex:TEX.gunmetal,bump:0.18}),
-  brass:        mat(0.86,0.66,0.22,{metal:0.96,rough:0.20}),
+  parkerized:   mat(0.145,0.155,0.172,{metal:0.86,rough:0.36,tex:TEX.gunmetal,ux:2.5,uy:2.5,bump:0.44}),
+  recessed:     mat(0.075,0.080,0.090,{metal:0.72,rough:0.48,tex:TEX.gunmetal,ux:2,uy:2,bump:0.32}),
+  machined:     mat(0.35,0.37,0.42,{metal:0.92,rough:0.24,tex:TEX.gunmetal,ux:3,uy:1.5,bump:0.30}),
+  brightSteel:  mat(0.62,0.66,0.72,{metal:0.96,rough:0.18,tex:TEX.gunmetal,ux:2,uy:2,bump:0.22}),
+  barrelDark:   mat(0.13,0.14,0.16,{metal:0.90,rough:0.28,tex:TEX.gunmetal,bump:0.28}),
+  polymer:      mat(0.12,0.125,0.135,{metal:0.06,rough:0.74,tex:TEX.polymer,ux:2.8,uy:2.8,bump:0.48}),
+  rubberButton: mat(0.055,0.060,0.068,{metal:0.02,rough:0.88,tex:TEX.polymer,ux:3,uy:3,bump:0.38}),
+  nvButton:     mat(0.14,0.56,0.28,{metal:0.14,rough:0.45,em:0.24,er:0.12,eg:0.65,eb:0.25}),
+  markings:     mat(0.84,0.86,0.88,{metal:0.10,rough:0.48}),
+  redAccent:    mat(0.78,0.14,0.12,{metal:0.25,rough:0.38}),
+  coyoteTan:    mat(0.45,0.38,0.27,{metal:0.10,rough:0.60,tex:TEX.polymer,bump:0.34}),
+  eotechHood:   mat(0.92,0.92,0.94,{metal:0.60,rough:0.38,tex:TEX.eotechHood,bump:0.30}),
+  chrome:       mat(0.78,0.81,0.86,{metal:0.96,rough:0.15,tex:TEX.gunmetal,bump:0.18}),
+  brass:        mat(0.88,0.68,0.22,{metal:0.96,rough:0.18}),
   glove:        mat(0.92,0.90,0.86,{metal:0.02,rough:0.82,tex:TEX.gloveOlive,ux:1.5,uy:1.5,bump:0.46}),
   knuckle:      mat(0.28,0.27,0.22,{metal:0.12,rough:0.58,tex:TEX.polymer}),
   suit:         mat(0.92,0.92,0.88,{metal:0.02,rough:0.86,tex:TEX.camoSleeve,ux:2,uy:2,bump:0.28}),
   skin:         mat(0.68,0.52,0.42,{metal:0,rough:0.68}),
   watchSteel:   mat(0.70,0.74,0.78,{metal:0.94,rough:0.20}),
-  laserGreen:   mat(0.1,0.95,0.4,{metal:0.2,rough:0.2,em:2.4,er:0.18,eg:1,eb:0.42}),
+  laserGreen:   mat(0.1,0.95,0.4,{metal:0.2,rough:0.2,em:2.6,er:0.18,eg:1,eb:0.42}),
   torchLens:    mat(0.88,0.94,1,{metal:0.1,rough:0.1,em:1.6,er:0.85,eg:0.92,eb:1}),
   tritium:      mat(0.2,1,0.55,{em:2.4,er:0.15,eg:1,eb:0.48}),
-  slide:        mat(0.24,0.26,0.30,{metal:0.92,rough:0.26,tex:TEX.gunmetal,bump:0.28}),
-  steelCtrl:    mat(0.42,0.45,0.50,{metal:0.94,rough:0.22,tex:TEX.gunmetal,bump:0.20}),
+  slide:        mat(0.22,0.24,0.28,{metal:0.92,rough:0.25,tex:TEX.gunmetal,bump:0.34}),
+  steelCtrl:    mat(0.48,0.52,0.58,{metal:0.95,rough:0.20,tex:TEX.gunmetal,bump:0.22}),
   blade:        mat(0.68,0.72,0.78,{metal:0.98,rough:0.14,tex:TEX.gunmetal,bump:0.20})
 };
 
 const M4_RIG = (() => {
   const rec = new MeshBuilder();
-  rec.addBox(0,0.019,-0.055,0.036,0.038,0.210);
-  rec.addCylZ(0,0.036,-0.158,0.048,0.0175,0.0175,16);
-  rec.addBox(0,-0.014,-0.042,0.034,0.032,0.182);
+  rec.addBox(0,0.018,-0.055,0.036,0.034,0.210);
+  rec.addBox(0,0.038,-0.055,0.026,0.008,0.208);
+  rec.addCylZ(0,0.036,-0.158,0.048,0.0170,0.0170,16);
+  rec.addBox(0,-0.015,-0.042,0.034,0.030,0.182);
   rec.addBox(0,-0.038,-0.102,0.038,0.030,0.070);
+  rec.addBox(0,-0.051,-0.102,0.042,0.006,0.074);
+  rec.addBox(-0.0185,-0.033,-0.102,0.003,0.004,0.062);
+  rec.addBox(-0.0185,-0.042,-0.102,0.003,0.004,0.062);
   rec.addBox(0,-0.055,-0.015,0.011,0.005,0.056);
   rec.addBoxRotX(0,-0.043,0.013,0.011,0.026,0.006,-0.25);
   rec.addBoxRotX(0.022,0.018,-0.004,0.011,0.016,0.020,0.3);
   rec.addCylZ(0.024,0.016,0.016,0.050,0.0075,0.0095,10);
-  rec.addCylZ(0,0.015,0.048,0.068,0.020,0.020,16);
-  rec.addBox(0,0.055,-0.095,0.044,0.011,0.084);
+  rec.addBox(0,0.010,0.046,0.036,0.036,0.007);
+  rec.addCylZ(0,0.015,0.048,0.068,0.0205,0.0205,16);
+  rec.addBox(0,0.055,-0.095,0.044,0.011,0.086);
+  rec.addBoxRotX(0,0.063,-0.056,0.034,0.013,0.016,-0.35);
   rec.addBox(0,0.051,0.016,0.028,0.009,0.026);
-  rec.addBoxRotX(0,0.063,-0.056,0.032,0.011,0.015,-0.35); // EOTech rear button housing
+
+  const recSlot = new MeshBuilder();
+  recSlot.addBox(0,0.0005,-0.050,0.0365,0.0024,0.175);
+  recSlot.addBox(-0.0185,-0.002,-0.062,0.003,0.026,0.024);
+  recSlot.addBox(0.0175,0.017,-0.058,0.002,0.016,0.064);
+  recSlot.addBox(0,0.079,-0.106,0.038,0.034,0.006);
+  recSlot.addBoxRotX(0,0.0645,-0.0545,0.027,0.009,0.011,-0.35);
+  for (let hz=-0.190; hz>-0.400; hz-=0.026) {
+    recSlot.addBox(-0.0245,0.027,hz,0.002,0.006,0.014);
+    recSlot.addBox(0.0245,0.027,hz,0.002,0.006,0.014);
+  }
 
   const eot = new MeshBuilder();
-  eot.addBox(-0.021,0.079,-0.095,0.0045,0.040,0.072);
-  eot.addBox(0.021,0.079,-0.095,0.0045,0.040,0.072);
-  eot.addBox(0,0.099,-0.095,0.047,0.0055,0.072);
+  eot.addBox(-0.021,0.079,-0.095,0.0045,0.038,0.072);
+  eot.addBox(0.021,0.079,-0.095,0.0045,0.038,0.072);
+  eot.addBox(-0.0175,0.097,-0.095,0.009,0.006,0.072);
+  eot.addBox(0.0175,0.097,-0.095,0.009,0.006,0.072);
+  eot.addBox(0,0.100,-0.095,0.036,0.0050,0.072);
   eot.addBox(0,0.068,-0.144,0.040,0.028,0.026);
   eot.addCylZ(0.023,0.064,-0.106,-0.090,0.005,0.005,10);
 
@@ -1196,62 +1225,95 @@ const M4_RIG = (() => {
   }
   stl.addBox(0,-0.018,0.032,0.041,0.0075,0.0075);
   stl.addBox(0,-0.022,-0.062,0.041,0.0075,0.0075);
-  stl.addCylZ(-0.018,-0.012,0.010,0.022,0.005,0.005,10);
-  stl.addBoxRotX(-0.022,-0.012,0.021,0.0055,0.0055,0.020,-0.18);
-  stl.addBoxRotX(0.021,-0.012,0.020,0.0050,0.0050,0.016,-0.18);
+  stl.addCylZ(0.024,0.016,0.049,0.056,0.0068,0.0068,10);
+  stl.addCylZ(-0.018,-0.012,0.010,0.022,0.0058,0.0058,12);
+  stl.addBoxRotX(-0.0225,-0.012,0.021,0.0060,0.0060,0.021,-0.18);
+  stl.addBoxRotX(0.0215,-0.012,0.020,0.0052,0.0052,0.017,-0.18);
   stl.addBox(0.020,-0.014,-0.072,0.0065,0.011,0.017);
-  stl.addBox(-0.019,-0.014,-0.072,0.004,0.007,0.018);
-  stl.addBox(-0.025,0.056,-0.095,0.0055,0.009,0.034); // EOTech QD lever
+  stl.addBox(-0.019,-0.014,-0.072,0.0045,0.0075,0.018);
+  stl.addBox(-0.025,0.056,-0.095,0.0055,0.009,0.034);
   stl.addBox(-0.027,0.056,-0.080,0.007,0.009,0.010);
-  stl.addBox(0.024,0.073,-0.082,0.0045,0.009,0.009); // elevation turret
-  stl.addBox(0.024,0.073,-0.104,0.0045,0.009,0.009); // windage turret
-  stl.addCylZ(0.022,0.068,-0.156,-0.132,0.0075,0.0075,12); // battery cap
-  stl.addCylY(0,0.055,0.061,0.012,0.0075,0.0075,12); // KAC drum
-  stl.addBox(0,0.057,0.024,0.012,0.007,0.008);
-  stl.addBox(-0.019,-0.003,-0.062,0.005,0.020,0.014); // bolt catch pivot boss
+  stl.addBox(0.024,0.073,-0.082,0.0045,0.009,0.009);
+  stl.addBox(0.024,0.073,-0.104,0.0045,0.009,0.009);
+  stl.addCylZ(0.022,0.068,-0.156,-0.132,0.0075,0.0075,12);
+  stl.addCylY(0,0.055,0.062,0.012,0.0080,0.0080,14);
+  stl.addBox(0,0.058,0.024,0.013,0.0075,0.0085);
+  stl.addBox(-0.014,0.029,-0.156,0.005,0.005,0.008);
+  stl.addBox(0.014,0.029,-0.156,0.005,0.005,0.008);
+  stl.addBox(-0.014,0.003,-0.156,0.005,0.005,0.008);
+  stl.addBox(0.014,0.003,-0.156,0.005,0.005,0.008);
+  stl.addBox(-0.0205,-0.003,-0.062,0.0055,0.021,0.015);
+  stl.addBox(-0.030,0.016,-0.320,0.008,0.012,0.045);
   stl.addCylZ(-0.036,0.016,-0.415,-0.285,0.011,0.010,14);
   stl.addCylZ(-0.036,0.016,-0.432,-0.415,0.014,0.012,14);
-  stl.addCylZ(-0.036,0.016,-0.286,-0.270,0.0125,0.0115,12); // flashlight tailcap
+  stl.addCylZ(-0.036,0.016,-0.286,-0.270,0.0125,0.0115,12);
 
   const brt = new MeshBuilder();
-  brt.addBox(0,-0.022,-0.028,0.037,0.0045,0.0045);
-  brt.addBox(0,-0.022,-0.048,0.037,0.0045,0.0045);
-  brt.addBox(-0.020,-0.006,0.008,0.004,0.0028,0.0028);
-  brt.addBox(-0.020,-0.005,0.016,0.004,0.0028,0.0028);
-  brt.addBox(-0.020,-0.006,0.024,0.004,0.0028,0.0028);
+  brt.addBox(0,-0.022,-0.028,0.0375,0.0050,0.0050);
+  brt.addBox(0,-0.022,-0.048,0.0375,0.0050,0.0050);
+  brt.addBox(-0.0185,-0.022,-0.028,0.002,0.0075,0.0075);
+  brt.addBox(-0.0185,-0.022,-0.048,0.002,0.0075,0.0075);
+  brt.addBox(-0.020,-0.004,0.008,0.004,0.0032,0.0032);
+  brt.addBox(-0.020,-0.003,0.016,0.004,0.0032,0.0032);
+  brt.addBox(-0.020,-0.004,0.024,0.004,0.0032,0.0032);
+  brt.addBox(-0.0215,-0.012,0.016,0.0025,0.0042,0.0042);
+  brt.addBox(-0.0235,0.068,-0.072,0.002,0.005,0.005);
+  brt.addBox(-0.0235,0.068,-0.118,0.002,0.005,0.005);
   brt.addBox(0.0255,0.073,-0.082,0.002,0.006,0.006);
   brt.addBox(0.0255,0.073,-0.104,0.002,0.006,0.006);
   brt.addBox(-0.0285,0.056,-0.095,0.003,0.005,0.008);
-  brt.addCylY(0.014,0.046,0.049,-0.378,0.0040,0.0040,10);
-  brt.addCylY(0.034,0.046,0.049,-0.378,0.0040,0.0040,10);
-  brt.addBox(0.024,0.0515,-0.359,0.0028,0.0025,0.013);
-  brt.addBox(-0.010,0.0495,-0.256,0.004,0.0025,0.004);
-  brt.addBox(0.010,0.0495,-0.256,0.004,0.0025,0.004);
-  brt.addBox(-0.010,0.0495,-0.304,0.004,0.0025,0.004);
-  brt.addBox(0.010,0.0495,-0.304,0.004,0.0025,0.004);
+  brt.addCylY(0.014,0.046,0.050,-0.378,0.0042,0.0042,10);
+  brt.addCylY(0.034,0.046,0.050,-0.378,0.0042,0.0042,10);
+  brt.addBox(0.024,0.0518,-0.359,0.0030,0.0028,0.014);
+  brt.addBox(-0.010,0.0500,-0.256,0.0045,0.0028,0.0045);
+  brt.addBox(0.010,0.0500,-0.256,0.0045,0.0028,0.0045);
+  brt.addBox(-0.010,0.0500,-0.304,0.0045,0.0028,0.0045);
+  brt.addBox(0.010,0.0500,-0.304,0.0045,0.0028,0.0045);
+  brt.addBox(0,0.0625,0.012,0.0025,0.002,0.009);
+
+  const mrk = new MeshBuilder();
+  mrk.addBoxRotX(-0.009,0.0695,-0.0545,0.0038,0.0014,0.0042,-0.35);
+  mrk.addBoxRotX(0.009,0.0695,-0.0545,0.0038,0.0014,0.0042,-0.35);
+  mrk.addBox(0.015,0.0472,-0.354,0.0022,0.0016,0.0022);
+  mrk.addBox(0.018,0.0472,-0.365,0.0022,0.0016,0.0022);
+  mrk.addBox(0.030,0.0472,-0.365,0.0022,0.0016,0.0022);
+  mrk.addBox(0.033,0.0472,-0.354,0.0022,0.0016,0.0022);
+  mrk.addBox(0.009,0.0494,-0.024,0.0022,0.0008,0.0032);
+  mrk.addBox(0.009,0.0494,-0.184,0.0022,0.0008,0.0032);
+  mrk.addBox(0.009,0.0494,-0.244,0.0022,0.0008,0.0032);
+  mrk.addBox(-0.0176,-0.002,0.016,0.0012,0.0055,0.0018);
+  mrk.addBox(-0.0176,-0.012,0.002,0.0012,0.0018,0.0055);
 
   const rub = new MeshBuilder();
-  rub.addBoxRotX(-0.009,0.0665,-0.055,0.0070,0.0055,0.0085,-0.35); // EOTech Up button
-  rub.addBoxRotX(0.009,0.0665,-0.055,0.0070,0.0055,0.0085,-0.35);  // EOTech Down button
-  rub.addCylY(0.024,0.046,0.0515,-0.334,0.0078,0.0078,14); // PEQ-15 top FIRE button
-  rub.addCylY(0.024,0.046,0.0505,-0.358,0.0072,0.0072,12); // PEQ-15 mode selector dial
-  rub.addBox(0,0.0495,-0.280,0.023,0.0055,0.062); // Dual TAPS pressure switch pad
-  rub.addBox(0,0.0535,-0.268,0.015,0.0045,0.020); // Rear ribbed pad
-  rub.addCylY(0,0.0515,0.0555,-0.294,0.0075,0.0075,12); // Front domed switch button
-  rub.addBox(0.014,0.047,-0.313,0.0045,0.0045,0.024); // PEQ cable
-  rub.addBox(-0.022,0.033,-0.278,0.018,0.0045,0.0045); // Light cable
+  rub.addBoxRotX(-0.009,0.0668,-0.055,0.0074,0.0058,0.0090,-0.35);
+  rub.addBoxRotX(0.009,0.0668,-0.055,0.0074,0.0058,0.0090,-0.35);
+  rub.addCylY(0.024,0.046,0.0525,-0.334,0.0082,0.0082,14);
+  rub.addCylY(0.024,0.046,0.0510,-0.358,0.0076,0.0076,12);
+  rub.addBox(0,0.0495,-0.280,0.024,0.0058,0.064);
+  rub.addBox(0,0.0538,-0.262,0.016,0.0038,0.0050);
+  rub.addBox(0,0.0538,-0.269,0.016,0.0038,0.0050);
+  rub.addBox(0,0.0538,-0.276,0.016,0.0038,0.0050);
+  rub.addCylY(0,0.0515,0.0562,-0.295,0.0080,0.0080,12);
+  rub.addBox(0.014,0.047,-0.313,0.0045,0.0045,0.024);
+  rub.addBox(-0.022,0.033,-0.278,0.018,0.0045,0.0045);
 
   const nvb = new MeshBuilder();
-  nvb.addBoxRotX(0,0.0672,-0.055,0.0065,0.0058,0.0075,-0.35); // EOTech NV button
+  nvb.addBoxRotX(0,0.0676,-0.055,0.0068,0.0062,0.0080,-0.35);
+
+  const red = new MeshBuilder();
+  red.addBox(-0.0176,-0.005,0.026,0.0014,0.0032,0.0032);
+  red.addBox(0.024,0.0528,-0.334,0.0042,0.0014,0.0042);
 
   const bcBase = new MeshBuilder();
-  bcBase.addBox(-0.0235,0.005,-0.062,0.0065,0.015,0.017);
-  bcBase.addBox(-0.0225,-0.009,-0.062,0.0055,0.013,0.012);
+  bcBase.addBox(-0.0235,0.007,-0.062,0.0075,0.018,0.020);
+  bcBase.addBox(-0.0225,-0.011,-0.062,0.0065,0.014,0.014);
+  bcBase.addBox(-0.0245,0.014,-0.062,0.0070,0.0045,0.018);
   const bcRibs = new MeshBuilder();
-  bcRibs.addBox(-0.0268,0.009,-0.062,0.0022,0.0032,0.014);
-  bcRibs.addBox(-0.0268,0.004,-0.062,0.0022,0.0032,0.014);
-  bcRibs.addBox(-0.0268,-0.001,-0.062,0.0022,0.0032,0.014);
-  bcRibs.addBox(-0.0256,-0.010,-0.062,0.0022,0.006,0.009);
+  bcRibs.addBox(-0.0276,0.012,-0.062,0.0026,0.0034,0.017);
+  bcRibs.addBox(-0.0276,0.007,-0.062,0.0026,0.0034,0.017);
+  bcRibs.addBox(-0.0276,0.002,-0.062,0.0026,0.0034,0.017);
+  bcRibs.addBox(-0.0276,-0.003,-0.062,0.0026,0.0034,0.015);
+  bcRibs.addBox(-0.0262,-0.011,-0.062,0.0026,0.007,0.010);
 
   const hg = new MeshBuilder();
   hg.addCylZ(0,0.016,-0.422,-0.155,0.0255,0.0275,8);
@@ -1259,7 +1321,7 @@ const M4_RIG = (() => {
   hg.addBox(0,-0.014,-0.288,0.020,0.009,0.268);
   hg.addBox(0.027,0.016,-0.288,0.009,0.019,0.268);
   hg.addBox(-0.027,0.016,-0.288,0.009,0.019,0.268);
-  hg.addCylZ(0,0.016,-0.168,-0.145,0.030,0.030,16);
+  hg.addCylZ(0,0.016,-0.168,-0.145,0.0305,0.0305,16);
   hg.addBox(0,0.039,-0.440,0.016,0.036,0.036);
   hg.addBoxRotX(0,0.056,-0.456,0.012,0.040,0.010,-0.34);
   hg.addBox(-0.009,0.068,-0.440,0.003,0.018,0.012);
@@ -1301,7 +1363,7 @@ const M4_RIG = (() => {
 
   const peqLens = new MeshBuilder();
   peqLens.addCylZ(0.034,0.038,-0.400,-0.397,0.0048,0.0048,10);
-  peqLens.addBox(0.024,0.0475,-0.312,0.0045,0.0032,0.0025); // ARMED status LED
+  peqLens.addBox(0.024,0.0475,-0.312,0.0052,0.0036,0.0028);
   const tLens = new MeshBuilder(); tLens.addCylZ(-0.036,0.016,-0.434,-0.431,0.011,0.011,12);
 
   const magMb = new MeshBuilder();
@@ -1312,7 +1374,11 @@ const M4_RIG = (() => {
   const rounds = new MeshBuilder(); rounds.addCylZ(-0.0045,-0.020,-0.126,-0.074,0.0046,0.0020,10); rounds.addCylZ(0.0045,-0.020,-0.126,-0.074,0.0046,0.0020,10);
 
   const bolt = new MeshBuilder(); bolt.addBox(0.014,0.017,-0.056,0.014,0.019,0.066); bolt.addCylZ(0.019,0.017,-0.070,-0.042,0.0045,0.0045,10);
-  const handle = new MeshBuilder(); handle.addBox(0,0.040,0.028,0.011,0.006,0.062); handle.addBox(0,0.040,0.058,0.052,0.009,0.012); handle.addBox(-0.023,0.040,0.050,0.009,0.008,0.018);
+  const handle = new MeshBuilder();
+  handle.addBox(0,0.040,0.028,0.011,0.006,0.062);
+  handle.addBox(0,0.040,0.058,0.054,0.0095,0.012);
+  handle.addBox(-0.024,0.040,0.050,0.011,0.0085,0.019);
+  handle.addBox(0.024,0.040,0.050,0.009,0.0080,0.016);
   const dust = new MeshBuilder(); dust.addBox(0.0195,0.017,-0.058,0.0025,0.017,0.062);
   const trig = new MeshBuilder(); trig.addBoxRotX(0,-0.040,-0.004,0.006,0.024,0.007,-0.22);
   const supp = new MeshBuilder();
@@ -1341,8 +1407,9 @@ const M4_RIG = (() => {
 
   return {
     body: [
-      part(rec.build(),MAT.parkerized), part(eot.build(),MAT.eotechHood), part(stl.build(),MAT.machined),
-      part(brt.build(),MAT.brightSteel), part(rub.build(),MAT.rubberButton), part(nvb.build(),MAT.nvButton),
+      part(rec.build(),MAT.parkerized), part(recSlot.build(),MAT.recessed), part(eot.build(),MAT.eotechHood),
+      part(stl.build(),MAT.machined), part(brt.build(),MAT.brightSteel), part(mrk.build(),MAT.markings),
+      part(rub.build(),MAT.rubberButton), part(nvb.build(),MAT.nvButton), part(red.build(),MAT.redAccent),
       part(hg.build(),MAT.parkerized), part(brl.build(),MAT.barrelDark),
       part(gTube.build(),MAT.chrome), part(poly.build(),MAT.polymer),
       part(coy.build(),MAT.coyoteTan), part(peqLens.build(),MAT.laserGreen),
@@ -1351,7 +1418,7 @@ const M4_RIG = (() => {
     boltCatch: [part(bcBase.build(),MAT.machined), part(bcRibs.build(),MAT.brightSteel)],
     mag: [part(magMb.build(),MAT.polymer), part(rounds.build(),MAT.brass)],
     bolt: part(bolt.build(),MAT.chrome),
-    handle: part(handle.build(),MAT.machined),
+    handle: part(handle.build(),MAT.brightSteel),
     dust: part(dust.build(),MAT.machined),
     trig: part(trig.build(),MAT.machined),
     supp: part(supp.build(),MAT.coyoteTan),
@@ -1364,9 +1431,13 @@ const M4_RIG = (() => {
 
 const USPS_RIG = (() => {
   const frm = new MeshBuilder(); frm.addBox(0,0.002,-0.095,0.028,0.022,0.195); frm.addBoxRotX(0,-0.068,-0.015,0.028,0.118,0.042,0.28); frm.addBox(0,-0.036,-0.078,0.011,0.005,0.056); frm.addBox(0,-0.020,-0.104,0.011,0.030,0.006); frm.addBox(0,-0.018,-0.148,0.024,0.016,0.056);
-  const fctrl = new MeshBuilder(); fctrl.addBox(-0.016,0.006,0,0.0055,0.014,0.022); fctrl.addBox(-0.016,0.009,-0.060,0.0045,0.008,0.028); fctrl.addBox(0,0.005,-0.064,0.033,0.005,0.005); fctrl.addBox(-0.015,-0.022,-0.042,0.005,0.007,0.014); fctrl.addBoxRotX(0,-0.022,-0.062,0.005,0.020,0.006,-0.25);
-  const sup = new MeshBuilder(); sup.addCylZ(0,0.024,-0.405,-0.192,0.0155,0.0155,18); sup.addCylZ(0,0.024,-0.215,-0.192,0.0175,0.0175,16);
-  const sld = new MeshBuilder(); sld.addBox(0,0.026,-0.090,0.027,0.027,0.205); for(let sz=0.002;sz>-0.045;sz-=0.011){sld.addBox(0.0145,0.026,sz,0.002,0.021,0.005);sld.addBox(-0.0145,0.026,sz,0.002,0.021,0.005);} sld.addBox(0,0.018,0.014,0.006,0.014,0.010); sld.addBox(0.014,0.030,-0.088,0.003,0.006,0.032); sld.addBox(-0.009,0.045,0.002,0.005,0.010,0.010); sld.addBox(0.009,0.045,0.002,0.005,0.010,0.010); sld.addBox(0,0.045,-0.184,0.0045,0.010,0.009);
+  const fctrl = new MeshBuilder(); fctrl.addBox(-0.0165,0.006,0,0.006,0.015,0.023); fctrl.addBox(-0.0165,0.009,-0.060,0.005,0.0085,0.029); fctrl.addBox(0,0.005,-0.064,0.034,0.005,0.005); fctrl.addBox(-0.0155,-0.022,-0.042,0.0055,0.0075,0.015); fctrl.addBoxRotX(0,-0.022,-0.062,0.005,0.020,0.006,-0.25);
+  const redSaf = new MeshBuilder(); redSaf.addBox(-0.0155,0.011,-0.006,0.002,0.003,0.003);
+  const sup = new MeshBuilder(); sup.addCylZ(0,0.024,-0.405,-0.192,0.0155,0.0155,18); sup.addCylZ(0,0.024,-0.215,-0.192,0.0180,0.0180,16);
+  const sld = new MeshBuilder(); sld.addBox(0,0.026,-0.090,0.027,0.027,0.205);
+  for(let sz=0.002;sz>-0.045;sz-=0.011){sld.addBox(0.0145,0.026,sz,0.002,0.021,0.005);sld.addBox(-0.0145,0.026,sz,0.002,0.021,0.005);}
+  for(let fz=-0.140;fz>-0.174;fz-=0.011){sld.addBox(0.0145,0.026,fz,0.002,0.019,0.0045);sld.addBox(-0.0145,0.026,fz,0.002,0.019,0.0045);}
+  sld.addBox(0,0.018,0.014,0.006,0.014,0.010); sld.addBox(0.014,0.030,-0.088,0.003,0.006,0.032); sld.addBox(-0.009,0.045,0.002,0.005,0.010,0.010); sld.addBox(0.009,0.045,0.002,0.005,0.010,0.010); sld.addBox(0,0.045,-0.184,0.0045,0.010,0.009);
   const dots = new MeshBuilder(); dots.addBox(-0.009,0.046,0.0075,0.003,0.003,0.002); dots.addBox(0.009,0.046,0.0075,0.003,0.003,0.002); dots.addBox(0,0.046,-0.179,0.003,0.003,0.002);
   const mag = new MeshBuilder(); mag.addBoxRotX(0,-0.078,-0.016,0.021,0.115,0.035,0.28); mag.addBoxRotX(0,-0.132,0.002,0.026,0.010,0.041,0.28);
   const rnd = new MeshBuilder(); rnd.addCylZ(0,-0.018,-0.036,-0.002,0.0048,0.0025,10);
@@ -1374,7 +1445,7 @@ const USPS_RIG = (() => {
   const lg = new MeshBuilder(); lg.addBoxRotX(-0.020,-0.072,-0.018,0.032,0.058,0.064,0.26); lg.addCylZ(-0.064,-0.118,0.02,0.26,0.030,0.042,12);
   const lw = new MeshBuilder(); lw.addCylZ(-0.046,-0.100,0.024,0.044,0.032,0.032,12);
   return {
-    frame: [part(frm.build(),MAT.polymer), part(fctrl.build(),MAT.steelCtrl), part(sup.build(),MAT.parkerized)],
+    frame: [part(frm.build(),MAT.polymer), part(fctrl.build(),MAT.steelCtrl), part(redSaf.build(),MAT.redAccent), part(sup.build(),MAT.parkerized)],
     slide: [part(sld.build(),MAT.slide), part(dots.build(),MAT.tritium)],
     mag: [part(mag.build(),MAT.slide), part(rnd.build(),MAT.brass)],
     rHand: [part(rg.build(),MAT.glove)],
@@ -1477,11 +1548,11 @@ const M4_EMP_WEAPON = new Float32Array([
   0.32, -0.042,  0.008,  0.044,  16, -21,  40,
   0.41, -0.040,  0.014,  0.040,  18, -22,  41,
   0.52, -0.046,  0.000,  0.044,  15, -21,  36,
-  0.57, -0.046,  0.028,  0.036,   8, -19,  30,
-  0.65, -0.018,  0.016,  0.046,   6, -27,  34,
-  0.73, -0.016,  0.014,  0.048,   5, -25,  32,
-  0.77,  0.002,  0.002,  0.056,   2, -14,  20,
-  0.84, -0.012,  0.000,  0.032,   3, -10,  14,
+  0.57, -0.048,  0.028,  0.038,   8, -14,  24,
+  0.65, -0.072,  0.016,  0.056,   5,  24, -24,
+  0.73, -0.070,  0.015,  0.056,   4,  24, -24,
+  0.77, -0.052,  0.006,  0.062,   2,  18, -16,
+  0.84, -0.032,  0.002,  0.032,   2,  10, -10,
   0.93, -0.006, -0.003,  0.004,   1,   2,  -3,
   1.00,  0.000,  0.000,  0.000,   0,   0,   0
 ]);
@@ -1506,10 +1577,10 @@ const M4_EMP_HAND = new Float32Array([
   0.53,  0.006, -0.118,  0.210,  10,  -5,  -6,
   0.56,  0.010, -0.066,  0.204,  18,  -6,  -8,
   0.61,  0.010, -0.088,  0.206,  12,  -5,  -6,
-  0.67, -0.072,  0.022,  0.238,   6, -16, -38,
-  0.73, -0.074,  0.056,  0.246,   6, -16, -40,
-  0.77, -0.016,  0.056,  0.246,  10,  -6, -20,
-  0.82, -0.054,  0.046,  0.220,   4,  -8, -26,
+  0.67, -0.078,  0.024,  0.238,   8, -10, -34,
+  0.73, -0.078,  0.060,  0.246,   8, -10, -36,
+  0.77, -0.024,  0.062,  0.246,  12,  -4, -20,
+  0.82, -0.058,  0.044,  0.220,   4,  -6, -24,
   0.93, -0.004,  0.004, -0.008,  -2,   1,   2,
   1.00,  0.000,  0.000,  0.000,   0,   0,   0
 ]);
@@ -1606,13 +1677,13 @@ const A = {
   magX:0,magY:0,magZ:0,magRX:0,magRY:0,magRZ:0, boltZ:0, boltCatch:0, handleZ:0, dustOpen:0, trigPull:0,
   suppZ:0, suppRZ:0, suppVis:false, slideZ:0,
   lhX:0,lhY:0,lhZ:0,lhRX:0,lhRY:0,lhRZ:0,
-  camP:0, camY:0, shakeX:0, shakeY:0, fovOff:0, roll:0, hsZoom:0, autoZoom:0,
+  camP:0, camY:0, shakeX:0, shakeY:0, fovOff:0, roll:0, camPushZ:0, hsZoom:0, autoZoom:0,
   adsB:0, crouchB:0, moveB:0, walkC:0, idleT:0, lastCrouch:false,
   spSwayX:new Float32Array(2), spSwayY:new Float32Array(2),
   spKickZ:new Float32Array(2), spKickP:new Float32Array(2), spKickY:new Float32Array(2), spKickR:new Float32Array(2),
-  spCamImpP:new Float32Array(2), spCamImpY:new Float32Array(2), spCamImpR:new Float32Array(2),
+  spCamImpP:new Float32Array(2), spCamImpY:new Float32Array(2), spCamImpR:new Float32Array(2), spCamBack:new Float32Array(2),
   spCrouchDip:new Float32Array(2), spStrafeX:new Float32Array(2), spStrafeRoll:new Float32Array(2), spAdsArc:new Float32Array(2),
-  boltC:0, boltLocked:false, slideLocked:false, recP:0, recY:0, shakeE:0, shakePh:0,
+  boltC:0, boltLocked:false, slideLocked:false, recP:0, recY:0, shakeE:0, shakePh:0, braceT:0, bracePh:0,
   reloading:false, relT:0, relDur:1.85, relEmpty:false, relS1:false, relS2:false, relS3:false, relProg:0,
   switching:false, swT:0, swPh:0, swTarget:null,
   inspecting:false, inspT:0,
@@ -1705,27 +1776,31 @@ function fireWeapon() {
   const adsM = A.adsB > 0.5 ? 0.56 : 1.0, supM = supp ? 0.80 : 1.0;
   if (w === 'M4A1') {
     A.m4Dust = true;
-    A.spKickZ[1] += 1.15 * adsM * supM;
-    A.spKickP[1] += 96 * adsM * supM;
+    A.spKickZ[1] += 1.56 * adsM * supM;
+    A.spKickP[1] += 118 * adsM * supM;
     const hz = (Math.random()*2-1)*1.0*adsM;
-    A.spKickR[1] += -12 * adsM * supM + hz * 44; A.spKickY[1] += hz * 18;
+    A.spKickR[1] += -16 * adsM * supM + hz * 48; A.spKickY[1] += hz * 22;
     A.boltC = 1; A.trigPull = 1;
-    A.recP = Math.min(9.8, A.recP + 1.32*adsM*supM);
-    A.recY = clamp(A.recY + (Math.random()*2-1)*0.36*adsM, -3.5, 3.5);
-    A.spCamImpP[1] += 20.5*adsM*supM; A.spCamImpR[1] += hz*15;
-    A.shakeE = Math.min(1.35, A.shakeE + 0.62*supM);
-    A.fovOff = Math.min(3.8, A.fovOff + 1.45*supM); A.autoZoom = Math.min(2.6, A.autoZoom + 0.65);
+    A.recP = Math.min(11.5, A.recP + 1.52*adsM*supM);
+    A.recY = clamp(A.recY + (Math.random()*2-1)*0.42*adsM, -3.8, 3.8);
+    A.spCamImpP[1] += 25.0*adsM*supM; A.spCamImpR[1] += hz*16;
+    A.spCamBack[1] += 0.96*adsM*supM; A.spCrouchDip[1] -= 0.16*adsM*supM;
+    A.braceT = Math.min(1.0, A.braceT + 0.34*supM);
+    A.shakeE = Math.min(1.45, A.shakeE + 0.72*supM);
+    A.fovOff = Math.min(4.6, A.fovOff + 1.78*supM); A.autoZoom = Math.min(2.2, A.autoZoom + 0.58);
   } else {
-    A.spKickZ[1] += 0.92 * adsM;
-    A.spKickP[1] += 124 * adsM;
+    A.spKickZ[1] += 1.12 * adsM;
+    A.spKickP[1] += 138 * adsM;
     const hz = (Math.random()*2-1)*1.0*adsM;
-    A.spKickR[1] += hz * 48;
+    A.spKickR[1] += hz * 52;
     A.boltC = 1; A.trigPull = 1;
-    A.recP = Math.min(8.0, A.recP + 1.10*adsM);
-    A.recY = clamp(A.recY + (Math.random()*2-1)*0.26*adsM, -2.5, 2.5);
-    A.spCamImpP[1] += 17.5*adsM; A.spCamImpR[1] += hz*13;
-    A.shakeE = Math.min(1.0, A.shakeE + 0.45);
-    A.fovOff = Math.min(2.8, A.fovOff + 1.05); A.autoZoom = Math.min(2.0, A.autoZoom + 0.50);
+    A.recP = Math.min(9.0, A.recP + 1.24*adsM);
+    A.recY = clamp(A.recY + (Math.random()*2-1)*0.30*adsM, -2.8, 2.8);
+    A.spCamImpP[1] += 20.0*adsM; A.spCamImpR[1] += hz*14;
+    A.spCamBack[1] += 0.48*adsM; A.spCrouchDip[1] -= 0.08*adsM;
+    A.braceT = Math.min(0.75, A.braceT + 0.22);
+    A.shakeE = Math.min(1.1, A.shakeE + 0.52);
+    A.fovOff = Math.min(3.2, A.fovOff + 1.25); A.autoZoom = Math.min(1.8, A.autoZoom + 0.45);
   }
 
   G.flashT = supp ? 0.025 : 0.052; G.flashS = supp ? 0.42 : 0.85 + Math.random()*0.45;
@@ -1877,31 +1952,37 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   const breatheY = (Math.cos(A.idleT * 1.42) * 0.7 + Math.sin(A.idleT * 2.33 + 0.6) * 0.3) * 0.0028 * brScale;
   const breatheR = Math.sin(A.idleT * 0.67 + 0.4) * 0.35 * brScale;
 
-  // Under-damped mass-spring-damper recoil & camera impulse oscillators
-  springStep(A.spKickZ, 0, 205, 19.5, dt);
-  springStep(A.spKickP, 0, 185, 17.5, dt);
-  springStep(A.spKickY, 0, 185, 18, dt);
-  springStep(A.spKickR, 0, 180, 17.5, dt);
+  // Under-damped mass-spring-damper recoil & asymmetric shoulder-bracing oscillators
+  springStep(A.spKickZ, 0, 185, 18.0, dt);
+  springStep(A.spKickP, 0, 175, 16.5, dt);
+  springStep(A.spKickY, 0, 185, 17.5, dt);
+  springStep(A.spKickR, 0, 175, 17.0, dt);
+  A.bracePh += dt * (11 + A.braceT * 7);
+  A.braceT = expDecay(A.braceT, 0, 3.6, dt);
+  springStep(A.spCamBack, 0, A.spCamBack[1]>0 ? 125 : 210, A.spCamBack[1]>0 ? 14.0 : 21.0, dt);
+  A.camPushZ = clamp(A.spCamBack[0], 0, 0.088);
   springStep(A.spCamImpP, 0, 175, 18, dt);
   springStep(A.spCamImpY, 0, 170, 18, dt);
   springStep(A.spCamImpR, 0, 160, 17.5, dt);
 
   A.boltC = expDecay(A.boltC, 0, 22, dt); A.trigPull = expDecay(A.trigPull, 0, 26, dt);
-  A.shakeE = expDecay(A.shakeE, 0, 11.5, dt); A.fovOff = expDecay(A.fovOff, 0, 13, dt);
+  A.shakeE = expDecay(A.shakeE, 0, 11.0, dt); A.fovOff = expDecay(A.fovOff, 0, 12.0, dt);
   A.hsZoom = expDecay(A.hsZoom, 0, 8.5, dt); A.autoZoom = expDecay(A.autoZoom, 0, 6.2, dt);
 
-  A.camP = expDecay(A.camP, A.recP, 20, dt) + A.spCamImpP[0];
+  const braceCounterP = -A.braceT * 0.48 * (0.65 + 0.35 * Math.sin(A.bracePh));
+  A.camP = expDecay(A.camP, A.recP, 20, dt) + A.spCamImpP[0] + braceCounterP;
   A.camY = expDecay(A.camY, A.recY, 20, dt) + A.spCamImpY[0];
-  A.recP = expDecay(A.recP, 0, 6.4, dt); A.recY = expDecay(A.recY, 0, 7.6, dt);
+  A.recP = expDecay(A.recP, 0, 5.8, dt); A.recY = expDecay(A.recY, 0, 7.2, dt);
 
-  // Smooth multi-frequency harmonic camera shake (zero white-noise static!)
+  // Smooth multi-frequency harmonic camera shake + muscular bracing strain
   const shX = (Math.sin(A.shakePh * 1.13) * 0.65 + Math.cos(A.shakePh * 2.41) * 0.35) * A.shakeE * 0.011;
   const shY = (Math.cos(A.shakePh * 1.47) * 0.7 + Math.sin(A.shakePh * 2.89) * 0.3) * A.shakeE * 0.012;
   const camBobY = (stepRaw * 0.5 + Math.sin(A.walkC * 2) * 0.12) * 0.011 * A.moveB * (1 - A.adsB * 0.7);
   const camBobR = Math.cos(A.walkC * 0.5) * 0.24 * A.moveB * (1 - A.adsB * 0.7);
+  const braceRoll = Math.sin(A.bracePh * 0.7) * A.braceT * 0.65;
   A.shakeX = shX + bobX * 0.25;
-  A.shakeY = shY + camBobY + A.spCrouchDip[0] * 0.045;
-  A.roll = A.spStrafeRoll[0] + camBobR + A.spCamImpR[0];
+  A.shakeY = shY + camBobY + A.spCrouchDip[0] * 0.052 - A.braceT * 0.006;
+  A.roll = A.spStrafeRoll[0] + camBobR + A.spCamImpR[0] + braceRoll;
 
   let bx=0,by=0,bz=0,brx=0,bry=0,brz=0;
   if (G.weapon==='M4A1') {
@@ -2038,10 +2119,12 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   const sc = 1 - A.adsB * 0.78;
   const sx = clamp(A.spSwayX[0], -0.016, 0.016);
   const sy = clamp(A.spSwayY[0], -0.012, 0.012);
+  const braceLeanZ = -A.braceT * 0.008;
+  const braceLeanP = -A.braceT * 1.45;
   A.px = bx + bobX + breatheX + sx * sc;
-  A.py = by + bobY + breatheY + sy * sc + A.spCrouchDip[0] * 0.015 + A.spKickZ[0] * 0.020 + A.spKickP[0] * 0.0007;
-  A.pz = bz + bobZ + A.spKickZ[0];
-  A.rx = brx + A.spKickP[0] + sy * 52 * sc + breatheR * 0.35;
+  A.py = by + bobY + breatheY + sy * sc + A.spCrouchDip[0] * 0.016 + A.spKickZ[0] * 0.022 + A.spKickP[0] * 0.00075;
+  A.pz = bz + bobZ + A.spKickZ[0] + braceLeanZ;
+  A.rx = brx + A.spKickP[0] + braceLeanP + sy * 52 * sc + breatheR * 0.35;
   A.ry = bry + A.spKickY[0] + sx * -65 * sc;
   A.rz = brz + A.spKickR[0] + breatheR;
 }
@@ -2163,9 +2246,44 @@ const endJoy = () => { joyId = null; joyThumb.style.transform = ''; G.moveX = G.
 joyEl.addEventListener('touchend', endJoy); joyEl.addEventListener('touchcancel', endJoy);
 
 const fireBtn = document.getElementById('btnFire');
-fireBtn.addEventListener('touchstart', (e)=>{ e.preventDefault(); e.stopPropagation(); sound.init(); G.firing=true; G.firePressed=true; });
-fireBtn.addEventListener('touchend', (e)=>{ e.preventDefault(); G.firing=false; });
-fireBtn.addEventListener('mousedown', (e)=>{ e.stopPropagation(); sound.init(); G.firing=true; G.firePressed=true; });
+let fireTouchId = null, fireMouseDrag = false, lastFX = 0, lastFY = 0;
+fireBtn.addEventListener('touchstart', (e) => {
+  e.preventDefault(); e.stopPropagation(); sound.init();
+  for (const t of e.changedTouches) {
+    if (fireTouchId === null) { fireTouchId = t.identifier; lastFX = t.clientX; lastFY = t.clientY; break; }
+  }
+  G.firing = true; G.firePressed = true;
+}, {passive:false});
+fireBtn.addEventListener('touchmove', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  if (G.phase !== 'PLAYING') return;
+  for (const t of e.changedTouches) {
+    if (t.identifier === fireTouchId) {
+      onLookDelta(t.clientX - lastFX, t.clientY - lastFY);
+      lastFX = t.clientX; lastFY = t.clientY;
+    }
+  }
+}, {passive:false});
+const endFireTouch = (e) => {
+  e.preventDefault(); e.stopPropagation();
+  for (const t of e.changedTouches) {
+    if (t.identifier === fireTouchId) { fireTouchId = null; G.firing = false; }
+  }
+};
+fireBtn.addEventListener('touchend', endFireTouch, {passive:false});
+fireBtn.addEventListener('touchcancel', endFireTouch, {passive:false});
+fireBtn.addEventListener('mousedown', (e) => {
+  e.stopPropagation(); sound.init();
+  fireMouseDrag = true; lastFX = e.clientX; lastFY = e.clientY;
+  G.firing = true; G.firePressed = true;
+});
+window.addEventListener('mousemove', (e) => {
+  if (fireMouseDrag) {
+    onLookDelta(e.clientX - lastFX, e.clientY - lastFY);
+    lastFX = e.clientX; lastFY = e.clientY;
+  }
+});
+window.addEventListener('mouseup', () => { fireMouseDrag = false; });
 document.getElementById('btnAds').onclick = () => { G.ads = !G.ads; };
 document.getElementById('btnCrouch').onclick = () => { G.crouch = !G.crouch; };
 document.getElementById('btnReload').onclick = () => triggerReload();
@@ -2303,8 +2421,9 @@ function renderScene() {
     cx = Math.sin(t*0.25)*0.85; cy = 1.68+Math.cos(t*0.35)*0.08; cz = 2.6;
     matLookAt(viewM, cx, cy, cz, Math.sin(t*0.18)*1.4, 1.45, -18, 0, 1, 0);
   } else {
-    cx = G.px + A.shakeX; cy = G.py + A.shakeY; cz = G.pz;
     const yr = (G.yaw + A.camY)*DEG, pr = (G.pitch + A.camP)*DEG;
+    const pushBack = clamp(A.camPushZ, 0, 0.088);
+    cx = G.px + A.shakeX - Math.sin(yr)*pushBack; cy = G.py + A.shakeY; cz = G.pz + Math.cos(yr)*pushBack;
     const fx = Math.sin(yr)*Math.cos(pr), fy = Math.sin(pr), fz = -Math.cos(yr)*Math.cos(pr);
     const rr = A.roll * DEG;
     matLookAt(viewM, cx, cy, cz, cx+fx, cy+fy, cz+fz, Math.sin(rr), Math.cos(rr), 0);

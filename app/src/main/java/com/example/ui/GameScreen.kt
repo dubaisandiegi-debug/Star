@@ -534,10 +534,26 @@ private fun GameplayHud(
                     .border(2.5.dp, fireBorder, CircleShape)
                     .pointerInput(Unit) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = false)
                             engine.setFiring(true)
-                            waitForUpOrCancellation()
-                            engine.setFiring(false)
+                            val pointerId = down.id
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        break
+                                    }
+                                    val delta = change.position - change.previousPosition
+                                    if (delta.x != 0f || delta.y != 0f) {
+                                        engine.addLookDelta(delta.x, delta.y)
+                                    }
+                                    change.consume()
+                                }
+                            } finally {
+                                engine.setFiring(false)
+                            }
                         }
                     }
                     .testTag("fire_button")
