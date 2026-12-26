@@ -52,7 +52,20 @@ class ShaderProgram(vertexSrc: String, fragmentSrc: String) {
     }
 
     companion object {
-        // Cook-Torrance / GGX inspired PBR-lite shader for realistic brushed steel, wet concrete & tactical lighting
+        const val SHADOW_VERTEX_SHADER = """#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+uniform mat4 uLightMVP;
+void main() {
+    gl_Position = uLightMVP * vec4(aPos, 1.0);
+}
+"""
+
+        const val SHADOW_FRAGMENT_SHADER = """#version 300 es
+precision mediump float;
+void main() { }
+"""
+
         const val PBR_VERTEX_SHADER = """#version 300 es
 precision highp float;
 
@@ -62,18 +75,21 @@ layout(location = 2) in vec2 aUv;
 
 uniform mat4 uMVP;
 uniform mat4 uModel;
+uniform mat4 uLightVP;
 uniform mat3 uNormalMat;
 uniform vec2 uUvScale;
 
 out vec3 vWorldPos;
 out vec3 vWorldNormal;
 out vec2 vUv;
+out vec4 vShadowPos;
 
 void main() {
     vec4 wp = uModel * vec4(aPos, 1.0);
     vWorldPos = wp.xyz;
     vWorldNormal = normalize(uNormalMat * aNormal);
     vUv = aUv * uUvScale;
+    vShadowPos = uLightVP * wp;
     gl_Position = uMVP * vec4(aPos, 1.0);
 }
 """
@@ -84,31 +100,32 @@ precision highp float;
 in vec3 vWorldPos;
 in vec3 vWorldNormal;
 in vec2 vUv;
+in vec4 vShadowPos;
 
 uniform sampler2D uTex;
+uniform sampler2D uShadowMap;
 uniform int uUseTex;
-uniform vec4 uBaseColor;      // RGB + alpha
-uniform float uMetallic;      // 0..1
-uniform float uRoughness;     // 0.08..1.0
-uniform float uEmissive;      // 0..3.0
+uniform int uShadowEnabled;
+uniform float uBumpStrength;
+uniform vec4 uBaseColor;
+uniform float uMetallic;
+uniform float uRoughness;
+uniform float uEmissive;
 uniform vec3 uEmissiveColor;
 uniform vec3 uCamPos;
 
-// Key overhead light (warm halogen) + fill light (cool steel)
 uniform vec3 uLightDir;
 uniform vec3 uLightColor;
 uniform vec3 uFillDir;
 uniform vec3 uFillColor;
 
-// Dynamic muzzle flash / explosion point light
 uniform vec3 uPointPos;
 uniform vec3 uPointColor;
 uniform float uPointIntensity;
 
-// Atmospheric fog (bunker depth)
 uniform vec3 uFogColor;
 uniform float uFogDensity;
-uniform float uIsViewModel;   // 1.0 skips world fog for razor-sharp M4A1 weapon
+uniform float uIsViewModel;
 
 out vec4 fragColor;
 
@@ -142,81 +159,112 @@ vec3 evalDirLight(vec3 N, vec3 V, vec3 L, vec3 lightCol, vec3 albedo, vec3 F0, f
     return (kD * albedo / 3.14159265 + spec) * lightCol * NdotL;
 }
 
+float calcShadow(vec4 sp, vec3 N, vec3 L) {
+    if (uShadowEnabled == 0) return 1.0;
+    vec3 proj = sp.xyz / max(sp.w, 0.0001);
+    proj = proj * 0.5 + 0.5;
+    if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 1.0) return 1.0;
+    float bias = max(0.0032 * (1.0 - max(dot(N, L), 0.0)), 0.0010);
+    float texel = 1.0 / 1024.0;
+    float sh = 0.0;
+    // 5-tap PCF soft shadow kernel
+    sh += (proj.z - bias > texture(uShadowMap, proj.xy).r) ? 0.0 : 1.0;
+    sh += (proj.z - bias > texture(uShadowMap, proj.xy + vec2(texel, texel)).r) ? 0.0 : 1.0;
+    sh += (proj.z - bias > texture(uShadowMap, proj.xy + vec2(-texel, texel)).r) ? 0.0 : 1.0;
+    sh += (proj.z - bias > texture(uShadowMap, proj.xy + vec2(texel, -texel)).r) ? 0.0 : 1.0;
+    sh += (proj.z - bias > texture(uShadowMap, proj.xy + vec2(-texel, -texel)).r) ? 0.0 : 1.0;
+    return sh * 0.2;
+}
+
 void main() {
     vec4 texCol = (uUseTex == 1) ? texture(uTex, vUv) : vec4(1.0);
     vec3 albedo = uBaseColor.rgb * texCol.rgb;
     float alpha = uBaseColor.a * texCol.a;
 
-    // Subtle texture-driven roughness variation for wet concrete / brushed gunmetal realism
+    vec3 N = normalize(vWorldNormal);
     float rough = uRoughness;
     if (uUseTex == 1) {
         float lum = dot(texCol.rgb, vec3(0.299, 0.587, 0.114));
-        rough = clamp(uRoughness + (0.5 - lum) * 0.24, 0.08, 0.96);
-    }
-
-    vec3 N = normalize(vWorldNormal);
-    vec3 V = normalize(uCamPos - vWorldPos);
-    vec3 F0 = mix(vec3(0.04), albedo, uMetallic);
-
-    // Hemisphere ambient irradiance (cool bunker ceiling vs dark concrete bounce)
-    float upFactor = N.y * 0.5 + 0.5;
-    vec3 hemi = mix(vec3(0.09, 0.10, 0.12), vec3(0.26, 0.30, 0.36), upFactor);
-    vec3 ambient = hemi * albedo * (1.0 - uMetallic * 0.42);
-    // Subtle metallic environment reflection sheen for gunmetal & chrome parts
-    vec3 R = reflect(-V, N);
-    float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(14.0, 2.0, rough));
-    ambient += mix(vec3(0.02), vec3(0.35, 0.42, 0.52), uMetallic) * envSpec * (1.0 - rough * 0.72);
-
-    // Main + fill lights
-    vec3 color = ambient;
-    color += evalDirLight(N, V, normalize(uLightDir), uLightColor, albedo, F0, uMetallic, rough);
-    color += evalDirLight(N, V, normalize(uFillDir), uFillColor, albedo, F0, uMetallic, rough);
-
-    // Dynamic point light (muzzle flash / drum explosion illuminating gun rails & bunker walls!)
-    if (uPointIntensity > 0.001) {
-        vec3 toP = uPointPos - vWorldPos;
-        float distSq = dot(toP, toP);
-        float atten = uPointIntensity / (1.0 + distSq * 0.28);
-        if (atten > 0.003) {
-            vec3 L = normalize(toP);
-            color += evalDirLight(N, V, L, uPointColor * atten, albedo, F0, uMetallic, rough);
+        // Wet floor / brushed metal roughness contrast
+        rough = clamp(uRoughness + (0.5 - lum) * 0.34, 0.06, 0.95);
+        // Micro-surface bump perturbation from screen-space derivatives
+        if (uBumpStrength > 0.001) {
+            float dHdx = dFdx(lum);
+            float dHdy = dFdy(lum);
+            vec3 dPdx = dFdx(vWorldPos);
+            vec3 dPdy = dFdy(vWorldPos);
+            vec3 g = cross(N, dPdy) * dHdx + cross(dPdx, N) * dHdy;
+            float gLen = length(g);
+            if (gLen > 1e-4) {
+                N = normalize(N - (g / gLen) * min(gLen * 10.0, 1.0) * uBumpStrength);
+            }
         }
     }
 
-    // Subtle cinematic rim lighting (spy movie silhouette edge glow)
-    float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.4);
-    color += vec3(0.24, 0.31, 0.40) * rim * (0.35 + uMetallic * 0.55);
+    vec3 V = normalize(uCamPos - vWorldPos);
+    vec3 F0 = mix(vec3(0.04), albedo, uMetallic);
 
-    // Emissive accents (head-visor, exit sign, holographic dots, laser emitters)
+    // Hemisphere ambient + subtle ground-contact AO near floor corners
+    float upFactor = N.y * 0.5 + 0.5;
+    vec3 hemi = mix(vec3(0.065, 0.075, 0.095), vec3(0.24, 0.28, 0.35), upFactor);
+    float ao = 1.0;
+    if (uIsViewModel < 0.5 && vWorldPos.y < 0.65) {
+        float edgeWall = min(11.0 - abs(vWorldPos.x), abs(vWorldPos.z + 40.0));
+        ao = clamp(0.62 + edgeWall * 0.25, 0.62, 1.0);
+    }
+    vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.48);
+
+    // Specular environment reflection (makes wet concrete puddles & brushed steel rails gleam!)
+    vec3 R = reflect(-V, N);
+    float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(18.0, 2.2, rough));
+    float fres = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 4.0);
+    vec3 envColor = mix(vec3(0.04, 0.06, 0.09), vec3(0.45, 0.54, 0.68), envSpec);
+    ambient += envColor * mix(fres * 0.38, 0.72, uMetallic) * (1.0 - rough * 0.78);
+
+    vec3 L = normalize(uLightDir);
+    float shadow = (uIsViewModel < 0.5) ? calcShadow(vShadowPos, N, L) : 1.0;
+    shadow = mix(0.26, 1.0, shadow);
+
+    vec3 color = ambient;
+    color += evalDirLight(N, V, L, uLightColor, albedo, F0, uMetallic, rough) * shadow;
+    color += evalDirLight(N, V, normalize(uFillDir), uFillColor, albedo, F0, uMetallic, rough);
+
+    // Dynamic muzzle flash / explosion point light
+    if (uPointIntensity > 0.001) {
+        vec3 toP = uPointPos - vWorldPos;
+        float distSq = dot(toP, toP);
+        float atten = uPointIntensity / (1.0 + distSq * 0.24);
+        if (atten > 0.003) {
+            color += evalDirLight(N, V, normalize(toP), uPointColor * atten, albedo, F0, uMetallic, rough);
+        }
+    }
+
+    // Subtle cinematic spy rim light
+    float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.6);
+    color += vec3(0.22, 0.30, 0.42) * rim * (0.28 + uMetallic * 0.65);
+
     color += uEmissiveColor * uEmissive;
 
-    // Distance atmospheric fog in bunker world
     if (uIsViewModel < 0.5) {
         float dist = length(uCamPos - vWorldPos);
         float fogAmt = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-        color = mix(color, uFogColor, clamp(fogAmt, 0.0, 0.92));
+        color = mix(color, uFogColor, clamp(fogAmt, 0.0, 0.90));
     }
 
-    // ACES-inspired filmic tone mapping + subtle gamma
+    // ACES filmic tone mapping
     color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
     color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
-
     fragColor = vec4(color, alpha);
 }
 """
 
-        // Unlit / additive VFX shader for muzzle flashes, tracers, sparks, smoke, holo reticle & laser beam
         const val UNLIT_VERTEX_SHADER = """#version 300 es
 precision highp float;
-
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
-
 uniform mat4 uMVP;
-
 out vec2 vUv;
-
 void main() {
     vUv = aUv;
     gl_Position = uMVP * vec4(aPos, 1.0);
@@ -225,15 +273,11 @@ void main() {
 
         const val UNLIT_FRAGMENT_SHADER = """#version 300 es
 precision highp float;
-
 in vec2 vUv;
-
 uniform sampler2D uTex;
 uniform int uUseTex;
 uniform vec4 uColor;
-
 out vec4 fragColor;
-
 void main() {
     vec4 t = (uUseTex == 1) ? texture(uTex, vUv) : vec4(1.0);
     fragColor = t * uColor;

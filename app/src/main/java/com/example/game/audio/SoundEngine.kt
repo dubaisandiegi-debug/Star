@@ -15,16 +15,17 @@ class SoundEngine(context: Context) {
     private val soundPool: SoundPool
     private val vibrator: Vibrator?
 
-    private val m4FireIds = IntArray(3)
-    private val m4SuppressedId: Int
-    private val pistolFireId: Int
-    private val magOutId: Int
-    private val magInId: Int
-    private val boltId: Int
-    private val switchId: Int
-    private val hitId: Int
-    private val critId: Int
-    private val dryFireId: Int
+    @Volatile private var m4FireIds = IntArray(3)
+    @Volatile private var m4SuppressedId: Int = 0
+    @Volatile private var pistolFireId: Int = 0
+    @Volatile private var magOutId: Int = 0
+    @Volatile private var magInId: Int = 0
+    @Volatile private var boltId: Int = 0
+    @Volatile private var switchId: Int = 0
+    @Volatile private var hitId: Int = 0
+    @Volatile private var critId: Int = 0
+    @Volatile private var dryFireId: Int = 0
+    @Volatile private var released = false
 
     @Volatile
     var isMuted: Boolean = false
@@ -45,19 +46,6 @@ class SoundEngine(context: Context) {
             .setAudioAttributes(attrs)
             .build()
 
-        m4FireIds[0] = soundPool.load(appContext, R.raw.m4_fire_1, 1)
-        m4FireIds[1] = soundPool.load(appContext, R.raw.m4_fire_2, 1)
-        m4FireIds[2] = soundPool.load(appContext, R.raw.m4_fire_3, 1)
-        m4SuppressedId = soundPool.load(appContext, R.raw.m4_fire_suppressed, 1)
-        pistolFireId = soundPool.load(appContext, R.raw.pistol_fire, 1)
-        magOutId = soundPool.load(appContext, R.raw.reload_mag_out, 1)
-        magInId = soundPool.load(appContext, R.raw.reload_mag_in, 1)
-        boltId = soundPool.load(appContext, R.raw.reload_bolt, 1)
-        switchId = soundPool.load(appContext, R.raw.weapon_switch, 1)
-        hitId = soundPool.load(appContext, R.raw.target_hit, 1)
-        critId = soundPool.load(appContext, R.raw.target_crit, 1)
-        dryFireId = soundPool.load(appContext, R.raw.dry_fire, 1)
-
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
             vm?.defaultVibrator
@@ -65,6 +53,27 @@ class SoundEngine(context: Context) {
             @Suppress("DEPRECATION")
             appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
+
+        Thread({
+            if (released) return@Thread
+            try {
+                m4FireIds = intArrayOf(
+                    soundPool.load(appContext, R.raw.m4_fire_1, 1),
+                    soundPool.load(appContext, R.raw.m4_fire_2, 1),
+                    soundPool.load(appContext, R.raw.m4_fire_3, 1)
+                )
+                m4SuppressedId = soundPool.load(appContext, R.raw.m4_fire_suppressed, 1)
+                pistolFireId = soundPool.load(appContext, R.raw.pistol_fire, 1)
+                magOutId = soundPool.load(appContext, R.raw.reload_mag_out, 1)
+                magInId = soundPool.load(appContext, R.raw.reload_mag_in, 1)
+                boltId = soundPool.load(appContext, R.raw.reload_bolt, 1)
+                switchId = soundPool.load(appContext, R.raw.weapon_switch, 1)
+                hitId = soundPool.load(appContext, R.raw.target_hit, 1)
+                critId = soundPool.load(appContext, R.raw.target_crit, 1)
+                dryFireId = soundPool.load(appContext, R.raw.dry_fire, 1)
+            } catch (_: Throwable) {
+            }
+        }, "SoundPoolLoader").start()
     }
 
     private fun play(id: Int, volume: Float = 1f, baseRate: Float = 1f, jitter: Float = 0.04f) {
@@ -144,6 +153,7 @@ class SoundEngine(context: Context) {
     }
 
     fun release() {
+        released = true
         soundPool.release()
     }
 }

@@ -109,7 +109,7 @@ fun GameScreen() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val engine = remember { GameEngine(context) }
-    val surfaceView = remember { TacticalSurfaceView(context, engine) }
+    var surfaceView by remember { mutableStateOf<TacticalSurfaceView?>(null) }
     val hud by engine.hudState.collectAsStateWithLifecycle()
 
     val exportHtmlLauncher = rememberLauncherForActivityResult(
@@ -128,18 +128,25 @@ fun GameScreen() {
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, surfaceView) {
+        val sv = surfaceView
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> surfaceView.onResume()
-                Lifecycle.Event.ON_PAUSE -> surfaceView.onPause()
+                Lifecycle.Event.ON_RESUME -> sv?.onResume()
+                Lifecycle.Event.ON_PAUSE -> sv?.onPause()
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            surfaceView.cleanup()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            surfaceView?.cleanup()
+            engine.release()
         }
     }
 
@@ -150,7 +157,9 @@ fun GameScreen() {
     Box(modifier = Modifier.fillMaxSize().background(ObsidianBg)) {
         // Full-bleed live 3D OpenGL ES 3.0 scene
         AndroidView(
-            factory = { surfaceView },
+            factory = { ctx ->
+                TacticalSurfaceView(ctx, engine).also { surfaceView = it }
+            },
             modifier = Modifier.fillMaxSize()
         )
 

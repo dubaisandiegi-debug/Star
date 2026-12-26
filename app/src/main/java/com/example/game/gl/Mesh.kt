@@ -75,6 +75,7 @@ data class MaterialDef(
     val textureId: Int = 0,
     val uvScaleX: Float = 1f,
     val uvScaleY: Float = 1f,
+    val bumpStrength: Float = 0f,
     val emissive: Float = 0f,
     val emissiveR: Float = 0f,
     val emissiveG: Float = 0f,

@@ -1,6 +1,7 @@
 package com.example.game
 
 import android.content.Context
+import android.graphics.PixelFormat
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import com.example.game.gl.TacticalRenderer
@@ -19,8 +20,9 @@ class TacticalSurfaceView(
     private var lastLookY = 0f
 
     init {
+        holder.setFormat(PixelFormat.OPAQUE)
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+        setEGLConfigChooser(8, 8, 8, 0, 24, 0)
         preserveEGLContextOnPause = true
         renderer = TacticalRenderer(engine)
         setRenderer(renderer)

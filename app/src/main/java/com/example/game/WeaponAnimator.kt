@@ -446,86 +446,149 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
 
     private fun animateM4Reload(t: Float, empty: Boolean): FloatArray {
         val out = FloatArray(6)
-        // Stage 1 (0.00 - 0.22): Cant weapon sideways, left hand grabs curved STANAG mag
-        if (t < 0.22f) {
-            val p = Math3D.easeInOutCubic(t / 0.22f)
-            out[0] = -0.04f * p; out[1] = -0.01f * p; out[2] = 0.03f * p
-            out[3] = 8f * p; out[4] = -18f * p; out[5] = 28f * p
-            leftHandOffY = -0.08f * p; leftHandOffZ = 0.19f * p
+        // Stage 1 (0.00 - 0.18): Cant weapon smoothly left, exposing left magwell & receiver; left hand reaches down to curved PMAG
+        if (t < 0.18f) {
+            val p = Math3D.easeInOutCubic(t / 0.18f)
+            out[0] = -0.048f * p; out[1] = -0.012f * p; out[2] = 0.036f * p
+            out[3] = 11f * p; out[4] = -24f * p; out[5] = 34f * p
+            leftHandOffX = 0.012f * p
+            leftHandOffY = -0.088f * p
+            leftHandOffZ = 0.20f * p
+            leftHandRotX = 14f * p
         }
-        // Stage 2 (0.22 - 0.48): Yank magazine out & down!
-        else if (t < 0.48f) {
-            if (!reloadMagOutPlayed) { reloadMagOutPlayed = true; soundEngine.playMagOut() }
-            val p = Math3D.easeInOutCubic((t - 0.22f) / 0.26f)
-            out[0] = -0.04f; out[1] = -0.01f + 0.02f * p; out[2] = 0.03f
-            out[3] = 8f + 6f * p; out[4] = -18f; out[5] = 28f + 10f * p
-            magOffY = -0.34f * p
-            magOffZ = 0.06f * p
-            magRotX = -22f * p
-            leftHandOffY = -0.08f - 0.28f * p; leftHandOffZ = 0.19f + 0.06f * p
+        // Stage 2 (0.18 - 0.44): Press mag release & yank empty magazine diagonally down-left out of frame!
+        else if (t < 0.44f) {
+            if (!reloadMagOutPlayed) {
+                reloadMagOutPlayed = true
+                soundEngine.playMagOut()
+                kickPitch += 0.45f
+            }
+            val p = Math3D.easeInOutCubic((t - 0.18f) / 0.26f)
+            out[0] = -0.048f; out[1] = -0.012f + 0.022f * p; out[2] = 0.036f
+            out[3] = 11f + 7f * p; out[4] = -24f; out[5] = 34f + 11f * p
+            magOffX = -0.14f * p
+            magOffY = -0.44f * p
+            magOffZ = 0.08f * p
+            magRotX = -32f * p
+            magRotZ = 18f * p
+            leftHandOffX = 0.012f - 0.11f * p
+            leftHandOffY = -0.088f - 0.34f * p
+            leftHandOffZ = 0.20f + 0.07f * p
+            leftHandRotX = 14f - 28f * p
         }
-        // Stage 3 (0.48 - 0.72): Insert fresh curved mag firmly upward into magwell!
-        else if (t < 0.72f) {
-            val p = Math3D.easeOutCubic((t - 0.48f) / 0.24f)
+        // Stage 3 (0.44 - 0.70): Bring fresh curved PMAG from bottom-left, align, then slam sharply into magwell!
+        else if (t < 0.70f) {
+            val raw = (t - 0.44f) / 0.26f
+            // First 62% sweeps up near magwell, final 38% locks cleanly upward!
+            val p = if (raw < 0.62f) Math3D.easeOutCubic(raw / 0.62f) * 0.78f else 0.78f + Math3D.easeInOutCubic((raw - 0.62f) / 0.38f) * 0.22f
             val inv = 1f - p
-            out[0] = -0.04f; out[1] = 0.01f - (if (p > 0.85f) sin((p - 0.85f) / 0.15f * PI.toFloat()) * 0.025f else 0f); out[2] = 0.03f
-            out[3] = 14f - 4f * p; out[4] = -18f; out[5] = 38f - 10f * p
-            magOffY = -0.34f * inv
-            magOffZ = 0.06f * inv
-            magRotX = -22f * inv
-            leftHandOffY = -0.08f - 0.28f * inv; leftHandOffZ = 0.19f + 0.06f * inv
-            if (p > 0.82f && !reloadMagInPlayed) { reloadMagInPlayed = true; soundEngine.playMagIn() }
+            val seatThump = if (raw > 0.84f) sin((raw - 0.84f) / 0.16f * PI.toFloat()) * 0.032f else 0f
+            out[0] = -0.048f; out[1] = 0.010f + seatThump; out[2] = 0.036f - seatThump * 0.3f
+            out[3] = 18f - 6f * p - seatThump * 80f; out[4] = -24f; out[5] = 45f - 13f * p
+            magOffX = -0.14f * inv
+            magOffY = -0.44f * inv
+            magOffZ = 0.08f * inv
+            magRotX = -32f * inv
+            magRotZ = 18f * inv
+            leftHandOffX = 0.012f - 0.11f * inv
+            leftHandOffY = -0.088f - 0.34f * inv
+            leftHandOffZ = 0.20f + 0.07f * inv
+            leftHandRotX = 14f * p
+            if (raw > 0.84f && !reloadMagInPlayed) {
+                reloadMagInPlayed = true
+                soundEngine.playMagIn()
+                kickPitch -= 1.8f
+                kickZ -= 0.016f
+                shakeEnergy = (shakeEnergy + 0.55f).coerceAtMost(1.4f)
+            }
         }
-        // Stage 4: If EMPTY reload -> rack T-charging handle sharply & slam chrome bolt!
-        else if (empty && t < 0.90f) {
-            val p = Math3D.clamp((t - 0.72f) / 0.18f, 0f, 1f)
-            val pull = sin(p * PI.toFloat())
-            out[0] = -0.04f + 0.02f * p; out[1] = 0.01f; out[2] = 0.03f + 0.03f * pull
-            out[3] = 10f - 8f * pull; out[4] = -18f + 12f * p; out[5] = 28f - 20f * p
-            handleOffZ = pull * 0.068f
-            boltOffZ = pull * 0.065f
-            leftHandOffX = 0.02f * pull
-            leftHandOffY = 0.11f * pull
-            leftHandOffZ = 0.34f * pull
-            if (p > 0.45f && !reloadBoltPlayed) { reloadBoltPlayed = true; soundEngine.playBoltRack() }
+        // Stage 4: If EMPTY reload -> left hand sweeps up & racks T-charging handle sharply, slamming chrome BCG home!
+        else if (empty && t < 0.89f) {
+            val p = Math3D.clamp((t - 0.70f) / 0.19f, 0f, 1f)
+            // Fast pull back (0..0.52), instant spring slam forward (0.52..0.75)
+            val pull = if (p < 0.55f) Math3D.easeOutCubic(p / 0.55f) else (1f - Math3D.clamp((p - 0.55f) / 0.22f, 0f, 1f))
+            out[0] = -0.048f + 0.025f * p; out[1] = 0.010f; out[2] = 0.036f + 0.042f * pull
+            out[3] = 12f - 10f * pull; out[4] = -24f + 14f * p; out[5] = 32f - 22f * p
+            handleOffZ = pull * 0.074f
+            boltOffZ = pull * 0.068f
+            leftHandOffX = 0.038f * pull
+            leftHandOffY = 0.115f * pull - 0.088f * (1f - pull)
+            leftHandOffZ = 0.36f * pull + 0.20f * (1f - pull)
+            leftHandRotX = -16f * pull
+            leftHandRotZ = -18f * pull
+            if (p > 0.56f && !reloadBoltPlayed) {
+                reloadBoltPlayed = true
+                soundEngine.playBoltRack()
+                kickZ += 0.026f
+                kickPitch += 1.6f
+                kickRoll -= 1.5f
+                shakeEnergy = (shakeEnergy + 0.70f).coerceAtMost(1.5f)
+            }
         }
-        // Stage 5: Smooth settle back to tactical shoulder stance
+        // Stage 5: Smooth return to tactical ready stance
         else {
-            val startT = if (empty) 0.90f else 0.72f
+            val startT = if (empty) 0.89f else 0.70f
             val p = Math3D.easeOutCubic((t - startT) / (1f - startT))
             val inv = 1f - p
-            out[0] = -0.04f * inv; out[1] = 0.01f * inv; out[2] = 0.03f * inv
-            out[3] = 10f * inv; out[4] = -18f * inv; out[5] = 28f * inv
-            leftHandOffY = -0.08f * inv; leftHandOffZ = 0.19f * inv
+            out[0] = -0.048f * inv; out[1] = 0.010f * inv; out[2] = 0.036f * inv
+            out[3] = 12f * inv; out[4] = -24f * inv; out[5] = 32f * inv
+            leftHandOffX = 0.012f * inv
+            leftHandOffY = -0.088f * inv
+            leftHandOffZ = 0.20f * inv
+            leftHandRotX = 14f * inv
         }
         return out
     }
 
     private fun animatePistolReload(t: Float, empty: Boolean): FloatArray {
         val out = FloatArray(6)
-        if (t < 0.35f) {
-            if (t > 0.12f && !reloadMagOutPlayed) { reloadMagOutPlayed = true; soundEngine.playMagOut() }
-            val p = Math3D.easeInOutCubic(t / 0.35f)
-            out[0] = -0.05f * p; out[1] = -0.02f * p
-            out[3] = 16f * p; out[5] = -32f * p
-            magOffY = -0.28f * p
-            leftHandOffY = -0.20f * p
-        } else if (t < 0.72f) {
-            val p = Math3D.easeOutCubic((t - 0.35f) / 0.37f)
+        if (t < 0.34f) {
+            if (t > 0.10f && !reloadMagOutPlayed) {
+                reloadMagOutPlayed = true
+                soundEngine.playMagOut()
+                kickPitch += 0.35f
+            }
+            val p = Math3D.easeInOutCubic(t / 0.34f)
+            out[0] = -0.055f * p; out[1] = -0.022f * p; out[2] = 0.02f * p
+            out[3] = 18f * p; out[4] = -14f * p; out[5] = -34f * p
+            magOffX = -0.06f * p
+            magOffY = -0.34f * p
+            magOffZ = 0.04f * p
+            leftHandOffY = -0.24f * p
+            leftHandOffZ = 0.05f * p
+        } else if (t < 0.70f) {
+            val raw = (t - 0.34f) / 0.36f
+            val p = Math3D.easeOutCubic(raw)
             val inv = 1f - p
-            out[0] = -0.05f; out[1] = -0.02f + (if (p > 0.85f) 0.02f else 0f)
-            out[3] = 16f; out[5] = -32f
-            magOffY = -0.28f * inv
-            leftHandOffY = -0.20f * inv
-            if (p > 0.82f && !reloadMagInPlayed) { reloadMagInPlayed = true; soundEngine.playMagIn() }
+            val thump = if (raw > 0.84f) sin((raw - 0.84f) / 0.16f * PI.toFloat()) * 0.024f else 0f
+            out[0] = -0.055f; out[1] = -0.022f + thump; out[2] = 0.02f
+            out[3] = 18f - thump * 60f; out[4] = -14f; out[5] = -34f
+            magOffX = -0.06f * inv
+            magOffY = -0.34f * inv
+            magOffZ = 0.04f * inv
+            leftHandOffY = -0.24f * inv
+            leftHandOffZ = 0.05f * inv
+            if (raw > 0.82f && !reloadMagInPlayed) {
+                reloadMagInPlayed = true
+                soundEngine.playMagIn()
+                kickPitch -= 1.4f
+                shakeEnergy = (shakeEnergy + 0.45f).coerceAtMost(1.2f)
+            }
         } else {
-            val p = Math3D.clamp((t - 0.72f) / 0.28f, 0f, 1f)
+            val p = Math3D.clamp((t - 0.70f) / 0.30f, 0f, 1f)
             val inv = 1f - Math3D.easeOutCubic(p)
-            out[0] = -0.05f * inv; out[3] = 16f * inv; out[5] = -32f * inv
+            out[0] = -0.055f * inv; out[2] = 0.02f * inv
+            out[3] = 18f * inv; out[4] = -14f * inv; out[5] = -34f * inv
             if (empty) {
-                val rack = sin(p * PI.toFloat())
-                slideOffZ = rack * 0.055f
-                if (p > 0.35f && !reloadBoltPlayed) { reloadBoltPlayed = true; soundEngine.playBoltRack() }
+                val rack = if (p < 0.5f) Math3D.easeOutCubic(p / 0.5f) else (1f - Math3D.clamp((p - 0.5f) / 0.28f, 0f, 1f))
+                slideOffZ = rack * 0.058f
+                out[2] += rack * 0.025f
+                if (p > 0.48f && !reloadBoltPlayed) {
+                    reloadBoltPlayed = true
+                    soundEngine.playBoltRack()
+                    kickZ += 0.020f
+                    shakeEnergy = (shakeEnergy + 0.5f).coerceAtMost(1.2f)
+                }
             }
         }
         return out

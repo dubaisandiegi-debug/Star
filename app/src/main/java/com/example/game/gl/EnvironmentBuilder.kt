@@ -24,12 +24,12 @@ class EnvironmentScene(tex: ProceduralTextures) {
     val quadMesh: Mesh
 
     init {
-        val matFloor = MaterialDef(0.95f, 0.96f, 1.0f, metallic = 0.24f, roughness = 0.32f, textureId = tex.wetConcrete)
-        val matWall = MaterialDef(0.92f, 0.94f, 0.96f, metallic = 0.08f, roughness = 0.72f, textureId = tex.bunkerWall)
-        val matCeiling = MaterialDef(0.85f, 0.88f, 0.92f, metallic = 0.45f, roughness = 0.56f, textureId = tex.ceilingMetal)
-        val matPillar = MaterialDef(0.32f, 0.35f, 0.39f, metallic = 0.22f, roughness = 0.62f, textureId = tex.bunkerWall)
-        val matBeam = MaterialDef(0.18f, 0.20f, 0.24f, metallic = 0.80f, roughness = 0.42f, textureId = tex.gunmetal)
-        val matCrate = MaterialDef(0.95f, 0.95f, 0.92f, metallic = 0.38f, roughness = 0.58f, textureId = tex.steelCrate)
+        val matFloor = MaterialDef(0.95f, 0.96f, 1.0f, metallic = 0.28f, roughness = 0.26f, textureId = tex.wetConcrete, bumpStrength = 0.35f)
+        val matWall = MaterialDef(0.92f, 0.94f, 0.96f, metallic = 0.08f, roughness = 0.72f, textureId = tex.bunkerWall, bumpStrength = 0.32f)
+        val matCeiling = MaterialDef(0.85f, 0.88f, 0.92f, metallic = 0.45f, roughness = 0.56f, textureId = tex.ceilingMetal, bumpStrength = 0.25f)
+        val matPillar = MaterialDef(0.32f, 0.35f, 0.39f, metallic = 0.22f, roughness = 0.62f, textureId = tex.bunkerWall, bumpStrength = 0.30f)
+        val matBeam = MaterialDef(0.18f, 0.20f, 0.24f, metallic = 0.85f, roughness = 0.38f, textureId = tex.gunmetal, bumpStrength = 0.28f)
+        val matCrate = MaterialDef(0.95f, 0.95f, 0.92f, metallic = 0.44f, roughness = 0.54f, textureId = tex.steelCrate, bumpStrength = 0.38f)
         val matExit = MaterialDef(0.15f, 0.95f, 0.45f, emissive = 2.0f, emissiveR = 0.1f, emissiveG = 1.0f, emissiveB = 0.4f)
         val matAmberStrip = MaterialDef(1.0f, 0.70f, 0.10f, emissive = 1.6f, emissiveR = 1.0f, emissiveG = 0.65f, emissiveB = 0.08f)
 
@@ -134,7 +134,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
                 // Tactical lower pelvis
                 addBox(0f, 0.66f, 0f, 0.42f, 0.22f, 0.18f)
             }.build(),
-            MaterialDef(0.95f, 0.95f, 0.98f, metallic = 0.28f, roughness = 0.54f, textureId = tex.targetKevlar)
+            MaterialDef(0.95f, 0.95f, 0.98f, metallic = 0.28f, roughness = 0.54f, textureId = tex.targetKevlar, bumpStrength = 0.35f)
         )
 
         targetHeadMesh = MeshPart(
@@ -158,7 +158,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
             MeshBuilder().apply {
                 addCylinderZ(0f, -0.45f, -0.025f, 0.025f, 0.34f, 0.34f, segments = 20)
             }.build(),
-            MaterialDef(0.86f, 0.88f, 0.90f, metallic = 0.92f, roughness = 0.24f, textureId = tex.gunmetal)
+            MaterialDef(0.86f, 0.88f, 0.90f, metallic = 0.92f, roughness = 0.24f, textureId = tex.gunmetal, bumpStrength = 0.30f)
         )
 
         gongFrameMesh = MeshPart(
@@ -174,7 +174,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
             MeshBuilder().apply {
                 addCylinderY(0f, 0f, 1.12f, 0f, 0.36f, 0.36f, segments = 20)
             }.build(),
-            MaterialDef(0.95f, 0.92f, 0.92f, metallic = 0.55f, roughness = 0.42f, textureId = tex.hazardDrum)
+            MaterialDef(0.95f, 0.92f, 0.92f, metallic = 0.55f, roughness = 0.42f, textureId = tex.hazardDrum, bumpStrength = 0.35f)
         )
 
         // Brass 5.56/9mm spinning shell casing

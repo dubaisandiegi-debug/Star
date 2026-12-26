@@ -21,15 +21,26 @@ import kotlin.math.sqrt
 class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer {
     private lateinit var pbrShader: ShaderProgram
     private lateinit var unlitShader: ShaderProgram
+    private var shadowShader: ShaderProgram? = null
     private lateinit var textures: ProceduralTextures
     private lateinit var env: EnvironmentScene
     private lateinit var m4Rig: M4A1Rig
-    private lateinit var uspsRig: UspsRig
-    private lateinit var karambitRig: KarambitRig
+    private var uspsRig: UspsRig? = null
+    private var karambitRig: KarambitRig? = null
+
+    // Shadow map FBO (1024x1024 depth-only for zero-lag 60fps soft PCF shadows)
+    private val shadowSize = 1024
+    private val shadowFbo = IntArray(1)
+    private val shadowTex = IntArray(1)
+    private var shadowInitialized = false
+    private var shadowReady = false
+    private var frameCounter = 0
+    private var uShadowLightMVP = 0
 
     // Cached PBR uniform locations
-    private var uMVP = 0; private var uModel = 0; private var uNormalMat = 0; private var uUvScale = 0
-    private var uTex = 0; private var uUseTex = 0; private var uBaseColor = 0
+    private var uMVP = 0; private var uModel = 0; private var uLightVP = 0; private var uNormalMat = 0; private var uUvScale = 0
+    private var uTex = 0; private var uShadowMap = 0; private var uUseTex = 0; private var uShadowEnabled = 0; private var uBumpStrength = 0
+    private var uBaseColor = 0
     private var uMetallic = 0; private var uRoughness = 0
     private var uEmissive = 0; private var uEmissiveColor = 0
     private var uCamPos = 0
@@ -45,6 +56,10 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     private val projMat = FloatArray(16)
     private val viewMat = FloatArray(16)
     private val vpMat = FloatArray(16)
+    private val lightViewMat = FloatArray(16)
+    private val lightProjMat = FloatArray(16)
+    private val lightVPMat = FloatArray(16)
+    private val identityMat = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
     private val modelMat = FloatArray(16)
     private val localMat = FloatArray(16)
     private val childMat = FloatArray(16)
@@ -67,23 +82,72 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         unlitShader = ShaderProgram(ShaderProgram.UNLIT_VERTEX_SHADER, ShaderProgram.UNLIT_FRAGMENT_SHADER)
         cacheUniforms()
 
+        // Overhead directional shadow frustum covering bunker X in [-13, 13], Z in [-42, 8]
+        Matrix.setLookAtM(lightViewMat, 0, 5.6f, 22f, -11f, 0f, 0f, -16f, 0f, 0f, -1f)
+        Matrix.orthoM(lightProjMat, 0, -16f, 16f, -26f, 26f, 2f, 45f)
+        Matrix.multiplyMM(lightVPMat, 0, lightProjMat, 0, lightViewMat, 0)
+
         textures = ProceduralTextures()
         env = EnvironmentScene(textures)
         m4Rig = M4A1Rig(textures)
-        uspsRig = UspsRig(textures)
-        karambitRig = KarambitRig(textures)
+        uspsRig = null
+        karambitRig = null
+        shadowShader = null
+        shadowInitialized = false
+        shadowReady = false
+        frameCounter = 0
 
         engine.setWorldColliders(env.colliders)
         lastNs = System.nanoTime()
     }
 
+    private fun initShadowFbo() {
+        shadowShader = ShaderProgram(ShaderProgram.SHADOW_VERTEX_SHADER, ShaderProgram.SHADOW_FRAGMENT_SHADER).also {
+            uShadowLightMVP = it.uniform("uLightMVP")
+        }
+        GLES30.glGenFramebuffers(1, shadowFbo, 0)
+        GLES30.glGenTextures(1, shadowTex, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex[0])
+        GLES30.glTexImage2D(
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24,
+            shadowSize, shadowSize, 0,
+            GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null
+        )
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo[0])
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, shadowTex[0], 0)
+        GLES30.glDrawBuffers(1, intArrayOf(GLES30.GL_NONE), 0)
+        GLES30.glReadBuffer(GLES30.GL_NONE)
+        var status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        if (status != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT16,
+                shadowSize, shadowSize, 0,
+                GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_SHORT, null
+            )
+            status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        }
+        shadowReady = status == GLES30.GL_FRAMEBUFFER_COMPLETE
+        shadowInitialized = true
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    }
+
     private fun cacheUniforms() {
         uMVP = pbrShader.uniform("uMVP")
         uModel = pbrShader.uniform("uModel")
+        uLightVP = pbrShader.uniform("uLightVP")
         uNormalMat = pbrShader.uniform("uNormalMat")
         uUvScale = pbrShader.uniform("uUvScale")
         uTex = pbrShader.uniform("uTex")
+        uShadowMap = pbrShader.uniform("uShadowMap")
         uUseTex = pbrShader.uniform("uUseTex")
+        uShadowEnabled = pbrShader.uniform("uShadowEnabled")
+        uBumpStrength = pbrShader.uniform("uBumpStrength")
         uBaseColor = pbrShader.uniform("uBaseColor")
         uMetallic = pbrShader.uniform("uMetallic")
         uRoughness = pbrShader.uniform("uRoughness")
@@ -156,10 +220,66 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         }
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
+        // Defer shadow FBO setup until Frame #2 so Frame #1 finishes well under Android SurfaceSyncGroup's 1000ms budget
+        if (frameCounter >= 1 && !shadowInitialized) {
+            initShadowFbo()
+        }
+        frameCounter++
+
+        // --- PASS 0: 1024x1024 Real-Time Directional Shadow Pass ---
+        val shShader = shadowShader
+        if (shadowReady && shShader != null) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo[0])
+            GLES30.glViewport(0, 0, shadowSize, shadowSize)
+            GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
+            shShader.use()
+            GLES30.glCullFace(GLES30.GL_FRONT)
+            GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
+            GLES30.glPolygonOffset(2.0f, 4.0f)
+
+            Matrix.setIdentityM(modelMat, 0)
+            // Cast shadows from beams (3), pillars (4), crates (5) — skip floor/ceiling!
+            for (i in 3..5) {
+                if (i < env.staticParts.size) drawShadowPart(env.staticParts[i], modelMat)
+            }
+            for (t in engine.targets) {
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, t.x, 0f, t.z)
+                drawShadowPart(env.targetStandMesh, modelMat)
+                Matrix.rotateM(modelMat, 0, t.fallAngle + t.staggerTilt, 1f, 0f, 0f)
+                drawShadowPart(env.targetTorsoMesh, modelMat)
+                drawShadowPart(env.targetHeadMesh, modelMat)
+            }
+            for (g in engine.gongs) {
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, g.x, 0f, g.z)
+                drawShadowPart(env.gongFrameMesh, modelMat)
+                Matrix.translateM(modelMat, 0, 0f, 1.85f, 0f)
+                Matrix.rotateM(modelMat, 0, g.swingAngle * 57.3f, 1f, 0f, 0f)
+                drawShadowPart(env.gongMesh, modelMat)
+            }
+            for (dr in engine.drums) {
+                if (!dr.alive) continue
+                Matrix.setIdentityM(modelMat, 0)
+                Matrix.translateM(modelMat, 0, dr.x, 0f, dr.z)
+                drawShadowPart(env.drumMesh, modelMat)
+            }
+
+            GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
+            GLES30.glCullFace(GLES30.GL_BACK)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glViewport(0, 0, screenW, screenH)
+        }
+
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
         // --- PASS 1: World Environment & Reactive Targets (PBR) ---
         pbrShader.use()
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (shadowReady) shadowTex[0] else 0)
+        GLES30.glUniform1i(uShadowMap, 1)
+        GLES30.glUniform1i(uShadowEnabled, if (shadowReady) 1 else 0)
+        GLES30.glUniformMatrix4fv(uLightVP, 1, false, lightVPMat, 0)
         GLES30.glUniform3f(uCamPos, camX, camY, camZ)
         GLES30.glUniform3f(uLightDir, 0.28f, 0.92f, 0.25f)
         GLES30.glUniform3f(uLightColor, 2.35f, 2.18f, 1.92f) // warm tungsten overhead
@@ -295,6 +415,11 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
 
     private fun renderViewModel(anim: WeaponAnimator) {
         pbrShader.use()
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (shadowReady) shadowTex[0] else 0)
+        GLES30.glUniform1i(uShadowMap, 1)
+        GLES30.glUniform1i(uShadowEnabled, 0)
+        GLES30.glUniformMatrix4fv(uLightVP, 1, false, identityMat, 0)
         GLES30.glUniform3f(uCamPos, 0f, 0f, 0f)
         GLES30.glUniform3f(uLightDir, 0.35f, 0.85f, 0.50f)
         GLES30.glUniform3f(uLightColor, 2.55f, 2.38f, 2.15f)
@@ -418,23 +543,24 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     }
 
     private fun drawUsps(anim: WeaponAnimator) {
-        for (p in uspsRig.frame) drawPbrPart(p, modelMat, weaponProjMat)
-        for (p in uspsRig.rightHand) drawPbrPart(p, modelMat, weaponProjMat)
+        val rig = uspsRig ?: UspsRig(textures).also { uspsRig = it }
+        for (p in rig.frame) drawPbrPart(p, modelMat, weaponProjMat)
+        for (p in rig.rightHand) drawPbrPart(p, modelMat, weaponProjMat)
 
         Matrix.setIdentityM(localMat, 0)
         Matrix.translateM(localMat, 0, 0f, 0f, anim.slideOffZ)
         Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
-        for (p in uspsRig.slide) drawPbrPart(p, childMat, weaponProjMat)
+        for (p in rig.slide) drawPbrPart(p, childMat, weaponProjMat)
 
         Matrix.setIdentityM(localMat, 0)
         Matrix.translateM(localMat, 0, anim.magOffX, anim.magOffY, anim.magOffZ)
         Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
-        for (p in uspsRig.magazine) drawPbrPart(p, childMat, weaponProjMat)
+        for (p in rig.magazine) drawPbrPart(p, childMat, weaponProjMat)
 
         Matrix.setIdentityM(localMat, 0)
         Matrix.translateM(localMat, 0, anim.leftHandOffX, anim.leftHandOffY, anim.leftHandOffZ)
         Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
-        for (p in uspsRig.leftHand) drawPbrPart(p, childMat, weaponProjMat)
+        for (p in rig.leftHand) drawPbrPart(p, childMat, weaponProjMat)
 
         if (engine.muzzleFlashTimer > 0f) {
             unlitShader.use()
@@ -442,7 +568,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
             GLES30.glDepthMask(false)
             Matrix.setIdentityM(localMat, 0)
-            Matrix.translateM(localMat, 0, uspsRig.muzzleTip[0], uspsRig.muzzleTip[1], uspsRig.muzzleTip[2] - 0.04f)
+            Matrix.translateM(localMat, 0, rig.muzzleTip[0], rig.muzzleTip[1], rig.muzzleTip[2] - 0.04f)
             Matrix.scaleM(localMat, 0, 0.11f, 0.11f, 1f)
             Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
             Matrix.multiplyMM(mvpMat, 0, weaponProjMat, 0, childMat, 0)
@@ -453,8 +579,15 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     }
 
     private fun drawKarambit() {
-        for (p in karambitRig.knifeParts) drawPbrPart(p, modelMat, weaponProjMat)
-        for (p in karambitRig.hand) drawPbrPart(p, modelMat, weaponProjMat)
+        val rig = karambitRig ?: KarambitRig(textures).also { karambitRig = it }
+        for (p in rig.knifeParts) drawPbrPart(p, modelMat, weaponProjMat)
+        for (p in rig.hand) drawPbrPart(p, modelMat, weaponProjMat)
+    }
+
+    private fun drawShadowPart(part: MeshPart, model: FloatArray) {
+        Matrix.multiplyMM(mvpMat, 0, lightVPMat, 0, model, 0)
+        GLES30.glUniformMatrix4fv(uShadowLightMVP, 1, false, mvpMat, 0)
+        part.mesh.draw()
     }
 
     private fun drawPbrPart(part: MeshPart, model: FloatArray, vp: FloatArray, emissiveOverride: Float = -1f) {
@@ -469,6 +602,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniformMatrix4fv(uModel, 1, false, model, 0)
         GLES30.glUniformMatrix3fv(uNormalMat, 1, false, normalMat, 0)
         GLES30.glUniform2f(uUvScale, m.uvScaleX, m.uvScaleY)
+        GLES30.glUniform1f(uBumpStrength, m.bumpStrength)
         GLES30.glUniform4f(uBaseColor, m.r, m.g, m.b, m.a)
         GLES30.glUniform1f(uMetallic, m.metallic)
         GLES30.glUniform1f(uRoughness, m.roughness)
@@ -502,12 +636,15 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     }
 
     fun release() {
-        pbrShader.release()
-        unlitShader.release()
-        textures.release()
-        env.release()
-        m4Rig.release()
-        uspsRig.release()
-        karambitRig.release()
+        if (shadowFbo[0] != 0) GLES30.glDeleteFramebuffers(1, shadowFbo, 0)
+        if (shadowTex[0] != 0) GLES30.glDeleteTextures(1, shadowTex, 0)
+        if (::pbrShader.isInitialized) pbrShader.release()
+        if (::unlitShader.isInitialized) unlitShader.release()
+        shadowShader?.release()
+        if (::textures.isInitialized) textures.release()
+        if (::env.isInitialized) env.release()
+        if (::m4Rig.isInitialized) m4Rig.release()
+        uspsRig?.release()
+        karambitRig?.release()
     }
 }
