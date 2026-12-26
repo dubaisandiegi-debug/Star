@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.opengl.GLES30
 import android.opengl.GLUtils
@@ -20,22 +21,32 @@ class ProceduralTextures {
     val gunmetal: Int
     val polymer: Int
     val steelCrate: Int
+    val palletPlate: Int
     val hazardDrum: Int
     val targetKevlar: Int
+    val helmetTan: Int
+    val gloveOlive: Int
+    val camoSleeve: Int
+    val eotechHood: Int
     val holoReticle: Int
     val flashStar: Int
     val smokePuff: Int
     val impactDecal: Int
 
     init {
-        wetConcrete = uploadTexture(genWetConcrete(), repeat = true)
-        bunkerWall = uploadTexture(genBunkerWall(), repeat = true)
+        wetConcrete = uploadTexture(genConcreteFloor(), repeat = true)
+        bunkerWall = uploadTexture(genWarehouseWall(), repeat = true)
         ceilingMetal = uploadTexture(genCeilingMetal(), repeat = true)
         gunmetal = uploadTexture(genGunmetal(), repeat = true)
         polymer = uploadTexture(genPolymer(), repeat = true)
         steelCrate = uploadTexture(genSteelCrate(), repeat = true)
+        palletPlate = uploadTexture(genPalletPlate(), repeat = false)
         hazardDrum = uploadTexture(genHazardDrum(), repeat = true)
         targetKevlar = uploadTexture(genTargetKevlar(), repeat = false)
+        helmetTan = uploadTexture(genHelmetTan(), repeat = true)
+        gloveOlive = uploadTexture(genGloveOlive(), repeat = true)
+        camoSleeve = uploadTexture(genCamoSleeve(), repeat = true)
+        eotechHood = uploadTexture(genEotechHood(), repeat = false)
         holoReticle = uploadTexture(genHoloReticle(), repeat = false)
         flashStar = uploadTexture(genFlashStar(), repeat = false)
         smokePuff = uploadTexture(genSmokePuff(), repeat = false)
@@ -58,138 +69,191 @@ class ProceduralTextures {
         return id
     }
 
-    private fun genWetConcrete(): Bitmap {
-        val s = 256
+    private fun genConcreteFloor(): Bitmap {
+        val s = 512
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(54, 60, 66))
+        c.drawColor(Color.rgb(138, 141, 144))
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val rng = Random(101)
 
-        // Aggregate mottled grain
-        for (i in 0 until 260) {
-            val v = rng.nextInt(38, 86)
-            p.color = Color.argb(rng.nextInt(25, 70), v, v + 4, v + 8)
-            val x = rng.nextFloat() * s
-            val y = rng.nextFloat() * s
-            c.drawCircle(x, y, rng.nextFloat() * 11f + 2f, p)
+        // Mottled daylight warehouse concrete aggregate
+        for (i in 0 until 1200) {
+            val v = rng.nextInt(108, 168)
+            p.color = Color.argb(rng.nextInt(18, 42), v, v + 1, v + 2)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 18f + 3f, p)
         }
-        // Subtle wet puddle patches (brighter specular look through shader lum-roughness link!)
-        for (i in 0 until 9) {
+        // Subtle weathered oil/scuff patches
+        for (i in 0 until 12) {
             val x = rng.nextFloat() * s
             val y = rng.nextFloat() * s
-            val r = rng.nextFloat() * 44f + 18f
+            val r = rng.nextFloat() * 68f + 30f
             p.shader = RadialGradient(
                 x, y, r,
-                Color.argb(72, 118, 132, 146),
-                Color.argb(0, 60, 66, 72),
+                Color.argb(52, 86, 90, 94),
+                Color.argb(0, 138, 141, 144),
                 Shader.TileMode.CLAMP
             )
             c.drawCircle(x, y, r, p)
         }
         p.shader = null
-        // Expansion joints (clean concrete tile grid)
-        p.color = Color.argb(185, 24, 28, 32)
-        p.strokeWidth = 2.5f
-        c.drawLine(0f, 0f, s.toFloat(), 0f, p)
+        // Fine hairline expansion cracks
+        p.color = Color.argb(96, 70, 74, 78)
+        p.strokeWidth = 1.6f
+        for (k in 0 until 8) {
+            var cx = rng.nextFloat() * s
+            var cy = rng.nextFloat() * s
+            for (seg in 0 until 5) {
+                val nx = cx + (rng.nextFloat() - 0.5f) * 56f
+                val ny = cy + (rng.nextFloat() - 0.5f) * 56f
+                c.drawLine(cx, cy, nx, ny, p)
+                cx = nx; cy = ny
+            }
+        }
+        // Deep poured-concrete expansion joints + bright bevel highlight
+        p.style = Paint.Style.STROKE
+        p.color = Color.argb(210, 56, 59, 63)
+        p.strokeWidth = 4.5f
+        c.drawRect(0f, 0f, s.toFloat(), s.toFloat(), p)
         c.drawLine(0f, s / 2f, s.toFloat(), s / 2f, p)
-        c.drawLine(0f, 0f, 0f, s.toFloat(), p)
         c.drawLine(s / 2f, 0f, s / 2f, s.toFloat(), p)
-        p.color = Color.argb(55, 110, 120, 130)
-        p.strokeWidth = 1.5f
-        c.drawLine(0f, 2f, s.toFloat(), 2f, p)
-        c.drawLine(0f, s / 2f + 2f, s.toFloat(), s / 2f + 2f, p)
+        p.color = Color.argb(82, 190, 194, 198)
+        p.strokeWidth = 2f
+        c.drawLine(0f, 4.5f, s.toFloat(), 4.5f, p)
+        c.drawLine(0f, s / 2f + 4.5f, s.toFloat(), s / 2f + 4.5f, p)
         return bmp
     }
 
-    private fun genBunkerWall(): Bitmap {
-        val s = 256
+    private fun genWarehouseWall(): Bitmap {
+        val s = 512
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint()
+        val rng = Random(202)
+        val splitY = 296f
+
+        // Upper half: vertical corrugated galvanized steel cladding
+        p.color = Color.rgb(112, 118, 126)
+        c.drawRect(0f, 0f, s.toFloat(), splitY, p)
+        for (x in 0 until s step 16) {
+            p.color = Color.rgb(80, 86, 94)
+            c.drawRect(x.toFloat(), 0f, x + 6f, splitY, p)
+            p.color = Color.rgb(138, 144, 152)
+            c.drawRect(x + 6f, 0f, x + 12f, splitY, p)
+            p.color = Color.rgb(98, 104, 112)
+            c.drawRect(x + 12f, 0f, x + 16f, splitY, p)
+        }
+        // Horizontal steel girt seam
+        p.color = Color.argb(150, 52, 56, 62)
+        c.drawRect(0f, 144f, s.toFloat(), 150f, p)
+        // Subtle vertical weathering streaks
+        for (i in 0 until 160) {
+            val v = rng.nextInt(68, 128)
+            p.color = Color.argb(rng.nextInt(18, 36), v, v + 2, v + 4)
+            val rx = rng.nextFloat() * s
+            val ry = rng.nextFloat() * splitY
+            c.drawRect(rx, ry, rx + rng.nextFloat() * 8f + 2f, ry + rng.nextFloat() * 68f + 12f, p)
+        }
+
+        // Lower half: weathered cinder-block concrete wainscot
+        p.color = Color.rgb(122, 124, 126)
+        c.drawRect(0f, splitY, s.toFloat(), s.toFloat(), p)
+        val bh = 36
+        val bw = 72
+        var by = splitY.toInt()
+        var row = 0
+        while (by < s) {
+            val ox = if (row % 2 == 0) 0 else -bw / 2
+            var bx = ox
+            while (bx < s) {
+                val sh = rng.nextInt(100, 144)
+                p.color = Color.rgb(sh, sh + rng.nextInt(-2, 3), sh + rng.nextInt(-2, 4))
+                c.drawRect((bx + 3).toFloat(), (by + 3).toFloat(), (bx + bw - 3).toFloat(), (by + bh - 3).toFloat(), p)
+                bx += bw
+            }
+            p.color = Color.rgb(66, 68, 72)
+            c.drawRect(0f, by.toFloat(), s.toFloat(), (by + 3).toFloat(), p)
+            by += bh
+            row++
+        }
+        // Lower baseboard dampness gradient
         p.shader = LinearGradient(
-            0f, 0f, 0f, s.toFloat(),
-            intArrayOf(Color.rgb(66, 72, 80), Color.rgb(86, 92, 100), Color.rgb(52, 58, 65)),
-            floatArrayOf(0f, 0.55f, 1f),
+            0f, s - 84f, 0f, s.toFloat(),
+            Color.argb(0, 42, 44, 46),
+            Color.argb(122, 42, 44, 46),
             Shader.TileMode.CLAMP
         )
-        c.drawRect(0f, 0f, s.toFloat(), s.toFloat(), p)
+        c.drawRect(0f, s - 84f, s.toFloat(), s.toFloat(), p)
         p.shader = null
-        val rng = Random(202)
-        // Brushed vertical streaks & poured concrete grain
-        for (i in 0 until 140) {
-            val v = rng.nextInt(45, 110)
-            p.color = Color.argb(rng.nextInt(14, 42), v, v + 3, v + 6)
-            val x = rng.nextFloat() * s
-            val y = rng.nextFloat() * s
-            c.drawRect(x, y, x + rng.nextFloat() * 14f + 2f, y + rng.nextFloat() * 30f + 3f, p)
-        }
-        // Horizontal architectural seams
-        p.color = Color.argb(170, 26, 30, 36)
-        p.strokeWidth = 2.5f
-        c.drawLine(0f, 85f, s.toFloat(), 85f, p)
-        c.drawLine(0f, 170f, s.toFloat(), 170f, p)
-        c.drawLine(128f, 0f, 128f, s.toFloat(), p)
-        // Tie-rod holes
-        p.color = Color.argb(190, 22, 24, 28)
-        val xs = floatArrayOf(32f, 96f, 160f, 224f)
-        val ys = floatArrayOf(42f, 128f, 212f)
-        for (xx in xs) for (yy in ys) c.drawCircle(xx, yy, 2.8f, p)
-        // Tactical amber hazard band near lower section
+
+        // Crisp yellow-and-black diagonal hazard band
         c.save()
-        c.clipRect(0f, 198f, s.toFloat(), 219f)
-        c.drawColor(Color.rgb(200, 146, 20))
-        p.color = Color.rgb(28, 30, 34)
-        p.strokeWidth = 10f
-        for (k in -4..14) {
-            val x0 = k * 24f
-            c.drawLine(x0, 224f, x0 + 19f, 193f, p)
+        c.clipRect(0f, 376f, s.toFloat(), 424f)
+        c.drawColor(Color.rgb(218, 174, 34))
+        p.color = Color.rgb(26, 28, 32)
+        p.strokeWidth = 22f
+        for (k in -6..18) {
+            val x0 = k * 44f
+            c.drawLine(x0, 436f, x0 + 36f, 364f, p)
+        }
+        for (i in 0 until 40) {
+            p.color = Color.argb(72, 58, 56, 52)
+            c.drawCircle(rng.nextFloat() * s, 376f + rng.nextFloat() * 48f, rng.nextFloat() * 8f + 2f, p)
         }
         c.restore()
+
+        // Trim rails separating sections
+        p.color = Color.rgb(44, 48, 54)
+        c.drawRect(0f, 372f, s.toFloat(), 378f, p)
+        c.drawRect(0f, 422f, s.toFloat(), 428f, p)
+        c.drawRect(0f, splitY - 6f, s.toFloat(), splitY + 6f, p)
         return bmp
     }
 
     private fun genCeilingMetal(): Bitmap {
-        val s = 128
+        val s = 256
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(42, 47, 54))
+        c.drawColor(Color.rgb(74, 80, 88))
         val p = Paint()
-        for (i in 0 until s step 16) {
-            p.color = Color.rgb(32, 36, 42)
-            c.drawRect(0f, i.toFloat(), s.toFloat(), i + 3f, p)
-            p.color = Color.rgb(58, 65, 74)
-            c.drawRect(0f, i + 3f, s.toFloat(), i + 5f, p)
+        for (i in 0 until s step 32) {
+            p.color = Color.rgb(52, 57, 64)
+            c.drawRect(0f, i.toFloat(), s.toFloat(), i + 8f, p)
+            p.color = Color.rgb(96, 104, 114)
+            c.drawRect(0f, i + 8f, s.toFloat(), i + 14f, p)
         }
         return bmp
     }
 
     private fun genGunmetal(): Bitmap {
-        val s = 128
+        val s = 256
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(176, 182, 190))
+        c.drawColor(Color.rgb(168, 174, 182))
         val p = Paint()
         val rng = Random(303)
-        // Fine CNC brushed anodized aluminum/steel grain
-        for (i in 0 until 180) {
-            val v = rng.nextInt(142, 224)
-            p.color = Color.argb(rng.nextInt(25, 70), v, v, v + 4)
+        // Brushed parkerized aluminum/steel grain + subtle edge wear specks
+        for (i in 0 until 700) {
+            val v = rng.nextInt(130, 228)
+            p.color = Color.argb(rng.nextInt(26, 62), v, v, v + 4)
             val y = rng.nextFloat() * s
             val x = rng.nextFloat() * s
-            c.drawLine(x, y, x + rng.nextFloat() * 44f + 8f, y, p)
+            c.drawLine(x, y, x + rng.nextFloat() * 80f + 12f, y, p)
+        }
+        for (i in 0 until 120) {
+            p.color = Color.argb(46, 220, 226, 232)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 3f + 1f, p)
         }
         return bmp
     }
 
     private fun genPolymer(): Bitmap {
-        val s = 64
+        val s = 128
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.rgb(122, 126, 130))
         val p = Paint()
-        p.color = Color.rgb(92, 95, 100)
-        // Tactical stipple pattern
+        p.color = Color.rgb(88, 92, 96)
         for (y in 0 until s step 6) {
             val ox = if ((y / 6) % 2 == 0) 0 else 3
             for (x in 0 until s step 6) {
@@ -200,70 +264,217 @@ class ProceduralTextures {
     }
 
     private fun genSteelCrate(): Bitmap {
-        val s = 128
+        val s = 256
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(80, 88, 76))
-        val p = Paint()
-        // Corrugated steel ribs
-        for (x in 8 until s - 8 step 12) {
-            p.color = Color.rgb(58, 64, 56)
-            c.drawRect(x.toFloat(), 8f, (x + 5).toFloat(), (s - 8).toFloat(), p)
-            p.color = Color.rgb(104, 114, 98)
-            c.drawRect((x + 5).toFloat(), 8f, (x + 7).toFloat(), (s - 8).toFloat(), p)
+        c.drawColor(Color.rgb(46, 56, 66))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(404)
+        // Weathered dark steel ballistic crate flecks
+        for (i in 0 until 320) {
+            val v = rng.nextInt(32, 92)
+            p.color = Color.argb(rng.nextInt(24, 48), v, v + 6, v + 12)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 10f + 2f, p)
         }
-        // Heavy frame border
+        // Horizontal reinforcing steel ribs
+        for (y in floatArrayOf(68f, 128f, 188f)) {
+            p.color = Color.rgb(28, 34, 40)
+            c.drawRect(0f, y - 4f, s.toFloat(), y + 6f, p)
+            p.color = Color.rgb(88, 98, 110)
+            c.drawRect(0f, y + 6f, s.toFloat(), y + 10f, p)
+        }
+        // Bottom diagonal yellow-black hazard stripe
+        c.save()
+        c.clipRect(0f, 204f, s.toFloat(), 236f)
+        c.drawColor(Color.rgb(208, 162, 26))
+        p.color = Color.rgb(24, 26, 30)
+        p.strokeWidth = 14f
+        for (k in -2..12) {
+            val x0 = k * 32f
+            c.drawLine(x0, 244f, x0 + 26f, 196f, p)
+        }
+        c.restore()
+        // Outer welded angle-iron border
         p.style = Paint.Style.STROKE
+        p.strokeWidth = 10f
+        p.color = Color.rgb(74, 86, 98)
+        c.drawRect(5f, 5f, s - 5f, s - 5f, p)
+        return bmp
+    }
+
+    private fun genPalletPlate(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(58, 70, 82))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(505)
+        for (i in 0 until 220) {
+            val v = rng.nextInt(44, 98)
+            p.color = Color.argb(42, v, v + 6, v + 12)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 12f + 2f, p)
+        }
+        // Painted yellow concentric armor-plate target rings
+        p.style = Paint.Style.STROKE
+        p.color = Color.argb(200, 224, 178, 38)
         p.strokeWidth = 9f
-        p.color = Color.rgb(48, 54, 48)
-        c.drawRect(4.5f, 4.5f, s - 4.5f, s - 4.5f, p)
-        // Corner rivets
-        p.style = Paint.Style.FILL
-        p.color = Color.rgb(138, 146, 134)
-        for (rx in floatArrayOf(6f, 122f)) for (ry in floatArrayOf(6f, 122f)) c.drawCircle(rx, ry, 2.5f, p)
+        c.drawCircle(s / 2f, s / 2f, 80f, p)
+        c.drawCircle(s / 2f, s / 2f, 44f, p)
         return bmp
     }
 
     private fun genHazardDrum(): Bitmap {
-        val s = 128
+        val s = 256
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(190, 42, 42))
-        val p = Paint()
-        // Metal drum ridges
-        for (y in floatArrayOf(34f, 94f)) {
-            p.color = Color.rgb(120, 24, 24)
-            c.drawRect(0f, y - 3f, s.toFloat(), y + 3f, p)
-            p.color = Color.rgb(235, 84, 78)
-            c.drawRect(0f, y + 3f, s.toFloat(), y + 5f, p)
+        c.drawColor(Color.rgb(154, 42, 38))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(606)
+        // Weathered scuffs on painted steel drum
+        for (i in 0 until 150) {
+            p.color = Color.argb(42, 72, 24, 22)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 12f + 2f, p)
         }
-        // Center amber warning stripe
-        p.color = Color.rgb(245, 190, 30)
-        c.drawRect(0f, 54f, s.toFloat(), 74f, p)
-        p.color = Color.rgb(25, 25, 28)
-        p.strokeWidth = 7f
-        for (k in -2..10) c.drawLine(k * 18f, 76f, k * 18f + 14f, 52f, p)
+        // Rolling hoop ribs
+        for (y in floatArrayOf(68f, 188f)) {
+            p.color = Color.rgb(92, 24, 22)
+            c.drawRect(0f, y - 6f, s.toFloat(), y + 6f, p)
+            p.color = Color.rgb(198, 72, 66)
+            c.drawRect(0f, y + 6f, s.toFloat(), y + 10f, p)
+        }
+        // Center hazard stripe band
+        p.color = Color.rgb(218, 172, 32)
+        c.drawRect(0f, 108f, s.toFloat(), 148f, p)
+        p.color = Color.rgb(24, 26, 28)
+        p.strokeWidth = 14f
+        for (k in -2..10) {
+            val x0 = k * 36f
+            c.drawLine(x0, 152f, x0 + 28f, 104f, p)
+        }
         return bmp
     }
 
     private fun genTargetKevlar(): Bitmap {
-        val s = 128
+        val s = 256
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.rgb(38, 44, 52))
+        c.drawColor(Color.rgb(66, 76, 88))
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        // Tactical vest panel weave
-        p.color = Color.rgb(54, 62, 74)
-        for (y in 0 until s step 8) c.drawLine(0f, y.toFloat(), s.toFloat(), y.toFloat(), p)
-        // Center mass bullseye reticle
+        val rng = Random(707)
+        for (i in 0 until 120) {
+            val v = rng.nextInt(48, 100)
+            p.color = Color.argb(42, v, v + 6, v + 12)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 8f + 2f, p)
+        }
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 3f
-        p.color = Color.rgb(255, 179, 0)
-        c.drawCircle(s / 2f, s / 2f, 32f, p)
-        c.drawCircle(s / 2f, s / 2f, 15f, p)
+        p.color = Color.rgb(38, 44, 52)
+        p.strokeWidth = 5f
+        c.drawRect(28f, 32f, s - 28f, s - 32f, p)
+        p.color = Color.rgb(232, 186, 48)
+        p.strokeWidth = 6f
+        c.drawCircle(s / 2f, s / 2f, 64f, p)
+        c.drawCircle(s / 2f, s / 2f, 30f, p)
         p.style = Paint.Style.FILL
-        p.color = Color.rgb(255, 90, 60)
-        c.drawCircle(s / 2f, s / 2f, 5f, p)
+        p.color = Color.rgb(228, 102, 52)
+        c.drawCircle(s / 2f, s / 2f, 11f, p)
+        return bmp
+    }
+
+    private fun genHelmetTan(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(198, 174, 126))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(808)
+        for (i in 0 until 320) {
+            val d = rng.nextInt(-22, 24)
+            p.color = Color.argb(42, (198 + d).coerceIn(0, 255), (174 + d).coerceIn(0, 255), (126 + d).coerceIn(0, 255))
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 16f + 3f, p)
+        }
+        // Horizontal Altyn helmet rim seam
+        p.color = Color.argb(128, 118, 98, 66)
+        c.drawRect(0f, s * 0.56f, s.toFloat(), s * 0.56f + 4f, p)
+        return bmp
+    }
+
+    private fun genGloveOlive(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(108, 104, 80))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(909)
+        for (y in 0 until s step 8) {
+            p.color = Color.argb(42, 62, 58, 42)
+            c.drawRect(0f, y.toFloat(), s.toFloat(), y + 2f, p)
+        }
+        for (x in 0 until s step 12) {
+            p.color = Color.argb(32, 138, 132, 102)
+            c.drawRect(x.toFloat(), 0f, x + 2f, s.toFloat(), p)
+        }
+        for (i in 0 until 140) {
+            val d = rng.nextInt(-18, 20)
+            p.color = Color.argb(38, (108 + d).coerceIn(0, 255), (104 + d).coerceIn(0, 255), (80 + d).coerceIn(0, 255))
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 9f + 2f, p)
+        }
+        return bmp
+    }
+
+    private fun genCamoSleeve(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(92, 92, 68))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(1010)
+        val cols = intArrayOf(
+            Color.rgb(66, 68, 48),
+            Color.rgb(122, 114, 82),
+            Color.rgb(78, 72, 52),
+            Color.rgb(142, 132, 98),
+            Color.rgb(52, 54, 42)
+        )
+        for (i in 0 until 85) {
+            p.color = cols[rng.nextInt(cols.size)]
+            val cx = rng.nextFloat() * s
+            val cy = rng.nextFloat() * s
+            val rx = rng.nextFloat() * 28f + 18f
+            val ry = rng.nextFloat() * 16f + 10f
+            c.save()
+            c.rotate(rng.nextFloat() * 180f, cx, cy)
+            c.drawOval(RectF(cx - rx, cy - ry, cx + rx, cy + ry), p)
+            c.restore()
+        }
+        // Ripstop fabric cross-hatch
+        p.color = Color.argb(36, 30, 30, 24)
+        p.strokeWidth = 1f
+        for (k in 0 until s step 16) {
+            c.drawLine(0f, k.toFloat(), s.toFloat(), k.toFloat(), p)
+            c.drawLine(k.toFloat(), 0f, k.toFloat(), s.toFloat(), p)
+        }
+        return bmp
+    }
+
+    private fun genEotechHood(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(42, 45, 50))
+        val p = Paint()
+        val rng = Random(1111)
+        for (i in 0 until 180) {
+            val v = rng.nextInt(32, 66)
+            p.color = Color.argb(42, v, v + 2, v + 4)
+            c.drawLine(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * s, p)
+        }
+        // Signature yellow laser warning decal sticker on EOTech EXPS3 hood
+        p.color = Color.rgb(228, 198, 36)
+        c.drawRect(72f, 96f, 136f, 152f, p)
+        p.color = Color.rgb(24, 24, 26)
+        c.drawRect(80f, 110f, 128f, 114f, p)
+        c.drawRect(80f, 122f, 120f, 126f, p)
+        c.drawRect(80f, 134f, 124f, 138f, p)
         return bmp
     }
 
@@ -275,22 +486,18 @@ class ProceduralTextures {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val cx = s / 2f
         val cy = s / 2f
-        // Soft outer glow ring
         p.style = Paint.Style.STROKE
         p.strokeWidth = 7f
         p.color = Color.argb(95, 255, 65, 45)
         c.drawCircle(cx, cy, 39f, p)
-        // Crisp EOTech 68 MOA inner ring
         p.strokeWidth = 2.5f
         p.color = Color.argb(245, 255, 95, 70)
         c.drawCircle(cx, cy, 39f, p)
-        // Cardinal ticks
         p.strokeWidth = 3f
         c.drawLine(cx, cy - 48f, cx, cy - 30f, p)
         c.drawLine(cx, cy + 30f, cx, cy + 48f, p)
         c.drawLine(cx - 48f, cy, cx - 30f, cy, p)
         c.drawLine(cx + 30f, cy, cx + 48f, cy, p)
-        // Bright center 1 MOA dot
         p.style = Paint.Style.FILL
         p.color = Color.argb(130, 255, 80, 50)
         c.drawCircle(cx, cy, 7f, p)
@@ -307,7 +514,6 @@ class ProceduralTextures {
         val cx = s / 2f
         val cy = s / 2f
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        // Outer amber bloom
         p.shader = RadialGradient(
             cx, cy, 61f,
             intArrayOf(Color.argb(255, 255, 250, 220), Color.argb(210, 255, 165, 35), Color.argb(0, 255, 80, 10)),
@@ -316,7 +522,6 @@ class ProceduralTextures {
         )
         c.drawCircle(cx, cy, 61f, p)
         p.shader = null
-        // Sharp radial spikes (classic rifle flash hider star!)
         val spikes = 6
         for (i in 0 until spikes) {
             val angle = i * (Math.PI.toFloat() * 2f / spikes) + 0.18f
@@ -371,7 +576,8 @@ class ProceduralTextures {
     fun release() {
         val arr = intArrayOf(
             wetConcrete, bunkerWall, ceilingMetal, gunmetal, polymer, steelCrate,
-            hazardDrum, targetKevlar, holoReticle, flashStar, smokePuff, impactDecal
+            palletPlate, hazardDrum, targetKevlar, helmetTan, gloveOlive, camoSleeve,
+            eotechHood, holoReticle, flashStar, smokePuff, impactDecal
         )
         GLES30.glDeleteTextures(arr.size, arr, 0)
     }

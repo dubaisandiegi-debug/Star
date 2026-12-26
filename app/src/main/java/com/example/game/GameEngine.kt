@@ -78,6 +78,8 @@ class GameEngine(context: Context) {
     var pitch = 0f
     private var moveInputX = 0f
     private var moveInputY = 0f
+    private var moveVelX = 0f
+    private var moveVelZ = 0f
     private var isFiringHeld = false
     private var fireJustPressed = false
     private var burstRemaining = 0
@@ -166,6 +168,7 @@ class GameEngine(context: Context) {
         animator.onSwitchSwap = { next ->
             currentWeapon = next
             animator.resetForWeapon(next)
+            animator.syncEmptyState(next, ammoMag[next] ?: 0)
             emitHud()
         }
         setupRangeEntities()
@@ -194,7 +197,7 @@ class GameEngine(context: Context) {
         gongs.add(SteelGong(0.0f, -36.5f))
 
         // Explosive tactical red hazard drums
-        drums.add(HazardDrum(-4.4f, -14.5f))
+        drums.add(HazardDrum(-6.4f, -7.8f))
         drums.add(HazardDrum(4.5f, -24.5f))
         drums.add(HazardDrum(1.4f, -31.8f))
     }
@@ -212,7 +215,10 @@ class GameEngine(context: Context) {
         ammoReserve[WeaponType.M4A1] = WeaponType.M4A1.reserveStart
         ammoReserve[WeaponType.USPS] = WeaponType.USPS.reserveStart
         currentWeapon = WeaponType.M4A1
+        moveVelX = 0f
+        moveVelZ = 0f
         animator.resetForWeapon(WeaponType.M4A1)
+        animator.syncEmptyState(WeaponType.M4A1, WeaponType.M4A1.magSize)
         setupRangeEntities()
         decals.forEach { it.active = false }
         emitHud()
@@ -363,7 +369,7 @@ class GameEngine(context: Context) {
         if (phase == GamePhase.TITLE) {
             titleOrbitTime += dt
             soundEngine.slowMoFactor = 1.0f
-            animator.update(dt, WeaponType.M4A1, 0f, false, false, isTitleScreen = true)
+            animator.update(dt, WeaponType.M4A1, 0f, 0f, 0f, false, false, isTitleScreen = true)
             updateWorldEntities(dt * 0.5f)
             hudEmitTimer += dt
             if (hudEmitTimer >= 0.15f) {
@@ -388,27 +394,41 @@ class GameEngine(context: Context) {
         soundEngine.slowMoFactor = if (isFocusActive) 0.58f else 1.0f
         val simDt = dt * timeScale
 
-        // Movement (responsive even during slow-mo!)
+        // Grounded movement with realistic inertia acceleration & braking (responsive even during slow-mo!)
         val moveDt = dt * (if (isFocusActive) 0.65f else 1.0f)
         val moveLen = sqrt(moveInputX * moveInputX + moveInputY * moveInputY)
         val speed = if (isCrouching) 3.1f else if (wantsAds) 3.4f else 5.8f
+        var targetVelX = 0f
+        var targetVelZ = 0f
         if (moveLen > 0.04f) {
             Math3D.forwardFromYawPitch(yaw, 0f, tmpFwd)
             Math3D.rightFromYaw(yaw, tmpRight)
-            val dx = (tmpRight[0] * moveInputX + tmpFwd[0] * moveInputY) * speed * moveDt
-            val dz = (tmpRight[2] * moveInputX + tmpFwd[2] * moveInputY) * speed * moveDt
-            moveWithCollision(dx, dz)
+            val normLen = if (moveLen > 1f) moveLen else 1f
+            val ix = moveInputX / normLen
+            val iy = moveInputY / normLen
+            targetVelX = (tmpRight[0] * ix + tmpFwd[0] * iy) * speed
+            targetVelZ = (tmpRight[2] * ix + tmpFwd[2] * iy) * speed
+        }
+        val accelRate = if (moveLen > 0.04f) 12.0f else 9.5f
+        moveVelX = Math3D.expDecay(moveVelX, targetVelX, accelRate, moveDt)
+        moveVelZ = Math3D.expDecay(moveVelZ, targetVelZ, accelRate, moveDt)
+        val velSpeed = sqrt(moveVelX * moveVelX + moveVelZ * moveVelZ)
+        if (velSpeed > 0.01f) {
+            moveWithCollision(moveVelX * moveDt, moveVelZ * moveDt)
         }
 
         // Smooth eye height for crouch
         val targetEyeY = if (isCrouching) 1.08f else 1.65f
         playerY = Math3D.expDecay(playerY, targetEyeY, 10f, dt)
 
-        // Animator runs crisp in real/slightly slowed time
+        // Animator runs crisp in real/slightly slowed time with real velocity ratio & strafe lean
+        val animMoveSpeed = Math3D.clamp(velSpeed / 5.8f, 0f, 1f)
         animator.update(
             dt = dt * (if (isFocusActive) 0.62f else 1.0f),
             weapon = currentWeapon,
-            moveSpeed = moveLen,
+            moveSpeed = animMoveSpeed,
+            strafeInput = moveInputX,
+            forwardInput = moveInputY,
             wantsAds = wantsAds,
             isCrouching = isCrouching,
             isTitleScreen = false
@@ -499,7 +519,9 @@ class GameEngine(context: Context) {
             return
         }
 
-        ammoMag[w] = mag - 1
+        val newMag = mag - 1
+        ammoMag[w] = newMag
+        animator.syncEmptyState(w, newMag)
         shotsFired++
         fireCooldown = w.fireInterval
         val suppressed = (w == WeaponType.M4A1 && animator.m4Suppressed) || w == WeaponType.USPS

@@ -73,7 +73,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     private var lastNs = System.nanoTime()
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES30.glClearColor(0.055f, 0.068f, 0.088f, 1.0f)
+        GLES30.glClearColor(0.46f, 0.49f, 0.53f, 1.0f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glCullFace(GLES30.GL_BACK)
@@ -238,8 +238,8 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             GLES30.glPolygonOffset(2.0f, 4.0f)
 
             Matrix.setIdentityM(modelMat, 0)
-            // Cast shadows from beams (3), pillars (4), crates (5) — skip floor/ceiling!
-            for (i in 3..5) {
+            // Cast shadows from beams (3), pillars (4), crates (5), stacked pallets (6), helmet prop (7)
+            for (i in 3..7) {
                 if (i < env.staticParts.size) drawShadowPart(env.staticParts[i], modelMat)
             }
             for (t in engine.targets) {
@@ -281,15 +281,15 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniform1i(uShadowEnabled, if (shadowReady) 1 else 0)
         GLES30.glUniformMatrix4fv(uLightVP, 1, false, lightVPMat, 0)
         GLES30.glUniform3f(uCamPos, camX, camY, camZ)
-        GLES30.glUniform3f(uLightDir, 0.28f, 0.92f, 0.25f)
-        GLES30.glUniform3f(uLightColor, 2.35f, 2.18f, 1.92f) // warm tungsten overhead
-        GLES30.glUniform3f(uFillDir, -0.55f, 0.42f, -0.72f)
-        GLES30.glUniform3f(uFillColor, 0.72f, 0.88f, 1.15f) // cool steel tactical fill
+        GLES30.glUniform3f(uLightDir, 0.24f, 0.94f, 0.24f)
+        GLES30.glUniform3f(uLightColor, 1.95f, 1.96f, 1.98f) // crisp overhead skylight daylight
+        GLES30.glUniform3f(uFillDir, -0.55f, 0.45f, -0.68f)
+        GLES30.glUniform3f(uFillColor, 0.85f, 0.92f, 1.02f) // soft cool warehouse fill
         GLES30.glUniform3f(uPointPos, engine.pointLightX, engine.pointLightY, engine.pointLightZ)
         GLES30.glUniform3f(uPointColor, engine.pointLightR, engine.pointLightG, engine.pointLightB)
         GLES30.glUniform1f(uPointIntensity, engine.pointLightIntensity)
-        GLES30.glUniform3f(uFogColor, 0.055f, 0.070f, 0.092f)
-        GLES30.glUniform1f(uFogDensity, 0.022f)
+        GLES30.glUniform3f(uFogColor, 0.44f, 0.47f, 0.51f)
+        GLES30.glUniform1f(uFogDensity, 0.009f)
         GLES30.glUniform1f(uIsViewModel, 0.0f)
 
         Matrix.setIdentityM(modelMat, 0)
@@ -305,7 +305,8 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             Matrix.rotateM(modelMat, 0, t.fallAngle + t.staggerTilt, 1f, 0f, 0f)
             val flashAdd = t.hitFlash * 1.4f
             drawPbrPart(env.targetTorsoMesh, modelMat, vpMat, emissiveOverride = flashAdd)
-            drawPbrPart(env.targetHeadMesh, modelMat, vpMat, emissiveOverride = 1.25f + flashAdd * 1.5f)
+            drawPbrPart(env.targetHeadMesh, modelMat, vpMat, emissiveOverride = t.hitFlash * 0.7f)
+            drawPbrPart(env.targetVisorSlitMesh, modelMat, vpMat, emissiveOverride = 0.22f + t.hitFlash * 1.6f)
         }
 
         // Hanging Steel Gongs (swing on impact!)
@@ -349,7 +350,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             Matrix.rotateM(modelMat, 0, 90f, 1f, 0f, 0f)
             Matrix.scaleM(modelMat, 0, lf[3], lf[4], 1f)
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
-            drawUnlit(env.quadMesh, mvpMat, 0, 0.96f, 0.92f, 0.82f, 0.95f)
+            drawUnlit(env.quadMesh, mvpMat, 0, 0.92f, 0.95f, 0.98f, 0.96f)
         }
 
         // Bullet impact decals
@@ -421,10 +422,10 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniform1i(uShadowEnabled, 0)
         GLES30.glUniformMatrix4fv(uLightVP, 1, false, identityMat, 0)
         GLES30.glUniform3f(uCamPos, 0f, 0f, 0f)
-        GLES30.glUniform3f(uLightDir, 0.35f, 0.85f, 0.50f)
-        GLES30.glUniform3f(uLightColor, 2.55f, 2.38f, 2.15f)
-        GLES30.glUniform3f(uFillDir, -0.65f, 0.25f, 0.45f)
-        GLES30.glUniform3f(uFillColor, 0.85f, 1.05f, 1.32f)
+        GLES30.glUniform3f(uLightDir, 0.32f, 0.88f, 0.45f)
+        GLES30.glUniform3f(uLightColor, 2.25f, 2.26f, 2.30f)
+        GLES30.glUniform3f(uFillDir, -0.65f, 0.30f, 0.48f)
+        GLES30.glUniform3f(uFillColor, 0.96f, 1.05f, 1.18f)
         // Bright local muzzle flash illumination kissing the weapon rails & hands!
         val flashLight = if (engine.muzzleFlashTimer > 0f) engine.pointLightIntensity * 0.9f else 0f
         GLES30.glUniform3f(uPointPos, 0f, 0.04f, -0.65f)
@@ -450,11 +451,13 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         // Static receiver / rail / barrel / stock / PEQ-15
         for (p in m4Rig.receiverBody) drawPbrPart(p, modelMat, weaponProjMat)
 
-        // Articulated curved STANAG magazine
+        // Articulated curved STANAG magazine (pivoted around magwell mouth)
         Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, anim.magOffX, anim.magOffY, anim.magOffZ)
+        Matrix.translateM(localMat, 0, anim.magOffX, -0.025f + anim.magOffY, -0.102f + anim.magOffZ)
+        Matrix.rotateM(localMat, 0, anim.magRotY, 0f, 1f, 0f)
         Matrix.rotateM(localMat, 0, anim.magRotX, 1f, 0f, 0f)
         Matrix.rotateM(localMat, 0, anim.magRotZ, 0f, 0f, 1f)
+        Matrix.translateM(localMat, 0, 0f, 0.025f, 0.102f)
         Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
         for (p in m4Rig.magazine) drawPbrPart(p, childMat, weaponProjMat)
 
@@ -493,9 +496,11 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         // Tactical gloved hands + silver spy watch cuff
         for (p in m4Rig.rightHand) drawPbrPart(p, modelMat, weaponProjMat)
         Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, anim.leftHandOffX, anim.leftHandOffY, anim.leftHandOffZ)
+        Matrix.translateM(localMat, 0, -0.010f + anim.leftHandOffX, -0.056f + anim.leftHandOffY, -0.308f + anim.leftHandOffZ)
+        Matrix.rotateM(localMat, 0, anim.leftHandRotY, 0f, 1f, 0f)
         Matrix.rotateM(localMat, 0, anim.leftHandRotX, 1f, 0f, 0f)
         Matrix.rotateM(localMat, 0, anim.leftHandRotZ, 0f, 0f, 1f)
+        Matrix.translateM(localMat, 0, 0.010f, 0.056f, 0.308f)
         Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
         for (p in m4Rig.leftHand) drawPbrPart(p, childMat, weaponProjMat)
 
@@ -552,13 +557,23 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
         for (p in rig.slide) drawPbrPart(p, childMat, weaponProjMat)
 
+        // Articulated USP-S magazine (pivoted around grip magwell)
         Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, anim.magOffX, anim.magOffY, anim.magOffZ)
+        Matrix.translateM(localMat, 0, anim.magOffX, -0.055f + anim.magOffY, -0.012f + anim.magOffZ)
+        Matrix.rotateM(localMat, 0, anim.magRotY, 0f, 1f, 0f)
+        Matrix.rotateM(localMat, 0, anim.magRotX, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, anim.magRotZ, 0f, 0f, 1f)
+        Matrix.translateM(localMat, 0, 0f, 0.055f, 0.012f)
         Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
         for (p in rig.magazine) drawPbrPart(p, childMat, weaponProjMat)
 
+        // Articulated left support hand (pivoted around palm center)
         Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, anim.leftHandOffX, anim.leftHandOffY, anim.leftHandOffZ)
+        Matrix.translateM(localMat, 0, -0.020f + anim.leftHandOffX, -0.068f + anim.leftHandOffY, -0.018f + anim.leftHandOffZ)
+        Matrix.rotateM(localMat, 0, anim.leftHandRotY, 0f, 1f, 0f)
+        Matrix.rotateM(localMat, 0, anim.leftHandRotX, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, anim.leftHandRotZ, 0f, 0f, 1f)
+        Matrix.translateM(localMat, 0, 0.020f, 0.068f, 0.018f)
         Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
         for (p in rig.leftHand) drawPbrPart(p, childMat, weaponProjMat)
 

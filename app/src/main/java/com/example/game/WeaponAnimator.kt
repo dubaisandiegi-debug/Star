@@ -3,30 +3,26 @@ package com.example.game
 import com.example.game.audio.SoundEngine
 import com.example.game.math.Math3D
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * High-craft procedural + keyframed spy-movie FPS weapon animation system.
- * Drives:
- *  - Breathing idle & spy inertia sway (lagging smoothly behind camera look!)
- *  - Figure-8 tactical walk bob + subtle cant
- *  - Spring-damped ADS transition directly behind EOTech / tritium sights
- *  - Multi-stage Tactical Reload & Empty Reload (mag out -> fresh mag in -> bolt/charging handle rack!)
- *  - Suppressor attach/detach animation (weapon tilts diagonally, hand twists suppressor!)
- *  - Cinematic Weapon Inspect animation
- *  - Weapon Switch animations (M4 shoulder snap, USP-S canted press-out, Karambit finger-ring spin!)
- *  - Layered Recoil (vertical climb, horizontal drift, backward kick, bolt reciprocation, trigger pull, FOV punch!)
+ * Physics-driven AAA tactical FPS weapon & camera animator:
+ *  - Continuous Catmull-Rom spline keyframes for zero-snap reload, bolt-catch slap & slide-rack animations
+ *  - Under-damped mass-spring-damper recoil, inertia sway, strafe cant, crouch dip & body-weight impulses
+ *  - Persistent empty bolt lock-back (M4A1) and slide lock-back (USP-S)
+ *  - Organic multi-harmonic handheld breathing & continuous footstep gait (no white-noise shaking!)
  */
 class WeaponAnimator(private val soundEngine: SoundEngine) {
-    // Current final weapon transform offsets (consumed by renderer)
+    // Final weapon transform offsets (consumed by renderer)
     var posX = 0f; var posY = 0f; var posZ = 0f
     var rotX = 0f; var rotY = 0f; var rotZ = 0f // degrees
 
-    // Sub-assembly articulated offsets
+    // Sub-assembly articulated offsets (rotated around anatomical pivots in renderer!)
     var magOffX = 0f; var magOffY = 0f; var magOffZ = 0f
-    var magRotX = 0f; var magRotZ = 0f
+    var magRotX = 0f; var magRotY = 0f; var magRotZ = 0f
     var boltOffZ = 0f
     var handleOffZ = 0f
     var dustCoverOpen = 0f // 0 closed -> 1 flipped open
@@ -36,11 +32,11 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
     var suppVisible = false
     var slideOffZ = 0f
 
-    // Left support hand extra articulation (moves off foregrip to mag / charging handle / suppressor!)
+    // Left support hand articulated offsets (rotated around palm pivot in renderer!)
     var leftHandOffX = 0f; var leftHandOffY = 0f; var leftHandOffZ = 0f
-    var leftHandRotX = 0f; var leftHandRotZ = 0f
+    var leftHandRotX = 0f; var leftHandRotY = 0f; var leftHandRotZ = 0f
 
-    // Camera recoil & shake feedback (consumed by renderer)
+    // Camera recoil, body motion & organic shake (consumed by renderer)
     var camRecoilPitch = 0f
     var camRecoilYaw = 0f
     var camShakeX = 0f
@@ -50,30 +46,41 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
     var headshotZoom = 0f
     var autoFireZoom = 0f
 
-    // Smooth state values
+    // Smooth blend states
     var adsBlend = 0f
     var crouchBlend = 0f
-    private var swayX = 0f
-    private var swayY = 0f
-    private var swayVelX = 0f
-    private var swayVelY = 0f
+    private var moveBlend = 0f
     private var walkCycle = 0f
     private var idleTime = 0f
+    private var lastCrouchState = false
 
-    // Recoil spring accumulators
-    private var kickZ = 0f
-    private var kickPitch = 0f
-    private var kickRoll = 0f
-    private var kickYaw = 0f
+    // Mass-spring-damper states: [value, velocity]
+    private val spSwayX = FloatArray(2)
+    private val spSwayY = FloatArray(2)
+    private val spKickZ = FloatArray(2)
+    private val spKickP = FloatArray(2)
+    private val spKickY = FloatArray(2)
+    private val spKickR = FloatArray(2)
+    private val spCamImpP = FloatArray(2)
+    private val spCamImpY = FloatArray(2)
+    private val spCamImpR = FloatArray(2)
+    private val spCrouchDip = FloatArray(2)
+    private val spStrafeX = FloatArray(2)
+    private val spStrafeRoll = FloatArray(2)
+    private val spAdsArc = FloatArray(2)
+
     private var boltCycle = 0f
+    private var boltLockedBack = false
+    private var slideLockedBack = false
     private var recoilCamTargetP = 0f
     private var recoilCamTargetY = 0f
     private var shakeEnergy = 0f
+    private var shakePhase = 0f
 
     // Reload state
     var isReloading = false
     private var reloadTime = 0f
-    private var reloadDuration = 1.65f
+    private var reloadDuration = 1.85f
     private var reloadEmpty = false
     private var reloadMagOutPlayed = false
     private var reloadMagInPlayed = false
@@ -91,23 +98,29 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
     // Inspect state
     var isInspecting = false
     private var inspectTime = 0f
-    private val inspectDuration = 2.65f
+    private val inspectDuration = 2.85f
 
     // Suppressor toggle animation
     var isTogglingSupp = false
     private var suppAnimTime = 0f
-    private val suppAnimDuration = 0.85f
+    private val suppAnimDuration = 0.92f
     private var suppTargetState = false
     private var suppSwapped = false
     var m4Suppressed = false
 
     // Karambit slash animation
     private var slashTime = -1f
-    private val slashDuration = 0.34f
+    private val slashDuration = 0.36f
     private var slashCombo = 0
 
     // Persistent recoil dust cover opened flag
     private var m4DustOpen = false
+
+    // Reusable scratch buffers (zero GC allocation per frame)
+    private val tmpW = FloatArray(6)
+    private val tmpM = FloatArray(6)
+    private val tmpH = FloatArray(6)
+    private val tmpC = FloatArray(6)
 
     fun resetForWeapon(weapon: WeaponType) {
         isReloading = false
@@ -118,53 +131,67 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         dustCoverOpen = if (weapon == WeaponType.M4A1 && m4DustOpen) 1f else 0f
     }
 
+    fun syncEmptyState(weapon: WeaponType, ammoInMag: Int) {
+        if (weapon == WeaponType.M4A1) boltLockedBack = (ammoInMag == 0)
+        if (weapon == WeaponType.USPS) slideLockedBack = (ammoInMag == 0)
+    }
+
     fun addLookSway(dx: Float, dy: Float) {
-        swayVelX = Math3D.clamp(swayVelX - dx * 0.0045f, -0.048f, 0.048f)
-        swayVelY = Math3D.clamp(swayVelY + dy * 0.0040f, -0.040f, 0.040f)
+        spSwayX[1] = Math3D.clamp(spSwayX[1] - dx * 0.145f, -0.55f, 0.55f)
+        spSwayY[1] = Math3D.clamp(spSwayY[1] + dy * 0.125f, -0.45f, 0.45f)
     }
 
     fun triggerShotRecoil(weapon: WeaponType, suppressed: Boolean) {
-        val adsMul = if (adsBlend > 0.5f) 0.56f else 1.0f
+        val adsMul = if (adsBlend > 0.5f) 0.54f else 1.0f
         val supMul = if (suppressed) 0.78f else 1.0f
         when (weapon) {
             WeaponType.M4A1 -> {
                 m4DustOpen = true
-                kickZ = (kickZ + 0.052f * adsMul * supMul).coerceAtMost(0.088f)
-                kickPitch = (kickPitch + 3.4f * adsMul * supMul).coerceAtMost(8.5f)
-                val horiz = (Random.nextFloat() * 2f - 1f) * 1.45f * adsMul
-                kickRoll = Math3D.clamp(kickRoll + horiz * 1.9f, -6f, 6f)
-                kickYaw = Math3D.clamp(kickYaw + horiz * 0.65f, -3.5f, 3.5f)
+                spKickZ[1] += 0.92f * adsMul * supMul
+                spKickP[1] += 62f * adsMul * supMul
+                val horiz = (Random.nextFloat() * 2f - 1f) * 1.15f * adsMul
+                spKickR[1] += horiz * 44f
+                spKickY[1] += horiz * 18f
                 boltCycle = 1f
                 triggerPull = 1f
-                recoilCamTargetP += (1.18f * adsMul * supMul)
-                recoilCamTargetY += (Random.nextFloat() * 2f - 1f) * 0.42f * adsMul
-                shakeEnergy = (shakeEnergy + 0.85f * supMul).coerceAtMost(1.8f)
-                camFovOffset += 1.25f * supMul
-                autoFireZoom = (autoFireZoom + 0.9f).coerceAtMost(3.6f)
+                recoilCamTargetP = (recoilCamTargetP + 1.12f * adsMul * supMul).coerceAtMost(8.5f)
+                recoilCamTargetY = Math3D.clamp(recoilCamTargetY + (Random.nextFloat() * 2f - 1f) * 0.38f * adsMul, -3.5f, 3.5f)
+                spCamImpP[1] += 18f * adsMul * supMul
+                spCamImpR[1] += horiz * 16f
+                shakeEnergy = (shakeEnergy + 0.55f * supMul).coerceAtMost(1.25f)
+                camFovOffset = (camFovOffset + 1.15f * supMul).coerceAtMost(3.2f)
+                autoFireZoom = (autoFireZoom + 0.8f).coerceAtMost(3.4f)
             }
             WeaponType.USPS -> {
-                kickZ = (kickZ + 0.045f * adsMul).coerceAtMost(0.075f)
-                kickPitch = (kickPitch + 4.8f * adsMul).coerceAtMost(10f)
-                kickRoll = Math3D.clamp(kickRoll + (Random.nextFloat() * 2f - 1f) * 2.2f, -6f, 6f)
+                spKickZ[1] += 0.78f * adsMul
+                spKickP[1] += 86f * adsMul
+                val horiz = (Random.nextFloat() * 2f - 1f) * 1.35f * adsMul
+                spKickR[1] += horiz * 52f
                 boltCycle = 1f
                 triggerPull = 1f
-                recoilCamTargetP += 0.92f * adsMul
-                recoilCamTargetY += (Random.nextFloat() * 2f - 1f) * 0.25f * adsMul
-                shakeEnergy = (shakeEnergy + 0.50f).coerceAtMost(1.1f)
-                camFovOffset += 0.8f
-                autoFireZoom = (autoFireZoom + 0.7f).coerceAtMost(2.5f)
+                recoilCamTargetP = (recoilCamTargetP + 0.88f * adsMul).coerceAtMost(7.0f)
+                recoilCamTargetY = Math3D.clamp(recoilCamTargetY + (Random.nextFloat() * 2f - 1f) * 0.24f * adsMul, -2.5f, 2.5f)
+                spCamImpP[1] += 16f * adsMul
+                spCamImpR[1] += horiz * 14f
+                shakeEnergy = (shakeEnergy + 0.35f).coerceAtMost(0.9f)
+                camFovOffset = (camFovOffset + 0.75f).coerceAtMost(2.5f)
+                autoFireZoom = (autoFireZoom + 0.6f).coerceAtMost(2.2f)
             }
             WeaponType.KARAMBIT -> {
                 slashTime = 0f
                 slashCombo = (slashCombo + 1) % 2
-                shakeEnergy = 0.65f
-                camRoll = if (slashCombo == 0) -2.2f else 2.2f
+                val dir = if (slashCombo == 0) 1f else -1f
+                spCamImpR[1] -= dir * 28f
+                spCamImpY[1] += dir * 20f
+                spCamImpP[1] -= 10f
+                shakeEnergy = 0.45f
             }
         }
     }
 
     fun triggerHeadshotZoom() {
-        headshotZoom = 8.5f
+        headshotZoom = 8.2f
+        spCamImpP[1] += 9f
     }
 
     fun startReload(weapon: WeaponType, empty: Boolean) {
@@ -173,6 +200,8 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         isReloading = true
         reloadTime = 0f
         reloadEmpty = empty
+        if (weapon == WeaponType.M4A1 && empty) boltLockedBack = true
+        if (weapon == WeaponType.USPS && empty) slideLockedBack = true
         reloadDuration = if (empty) weapon.reloadTimeEmpty else weapon.reloadTimeTactical
         reloadMagOutPlayed = false
         reloadMagInPlayed = false
@@ -190,6 +219,7 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         switchPhase = 0
         switchTime = 0f
         pendingWeapon = target
+        spCamImpP[1] -= 14f
         soundEngine.playSwitch()
     }
 
@@ -212,52 +242,88 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         dt: Float,
         weapon: WeaponType,
         moveSpeed: Float,
+        strafeInput: Float,
+        forwardInput: Float,
         wantsAds: Boolean,
         isCrouching: Boolean,
         isTitleScreen: Boolean
     ) {
         idleTime += dt
-        val effectiveAds = wantsAds && !isReloading && !isSwitching && !isTogglingSupp && !isInspecting && weapon != WeaponType.KARAMBIT
-        adsBlend = Math3D.expDecay(adsBlend, if (effectiveAds) 1f else 0f, 13f, dt)
-        crouchBlend = Math3D.expDecay(crouchBlend, if (isCrouching) 1f else 0f, 10f, dt)
+        shakePhase += dt * 42f
 
-        // Smooth inertia sway
-        swayX = Math3D.expDecay(swayX, swayVelX, 11f, dt)
-        swayY = Math3D.expDecay(swayY, swayVelY, 11f, dt)
-        swayVelX = Math3D.expDecay(swayVelX, 0f, 14f, dt)
-        swayVelY = Math3D.expDecay(swayVelY, 0f, 14f, dt)
-
-        // Walk figure-8 bobbing
-        val bobAmp = Math3D.clamp(moveSpeed, 0f, 1f) * (1f - adsBlend * 0.72f)
-        if (moveSpeed > 0.05f) {
-            walkCycle += dt * (7.2f + moveSpeed * 3.0f)
+        // Detect crouch transition for realistic knee-bend weight dip
+        if (isCrouching != lastCrouchState) {
+            lastCrouchState = isCrouching
+            spCrouchDip[1] += if (isCrouching) -0.45f else 0.42f
+            spCamImpP[1] += if (isCrouching) -14f else 12f
+            spKickR[1] += if (isCrouching) -26f else 22f
         }
-        val bobX = sin(walkCycle) * 0.011f * bobAmp
-        val bobY = kotlin.math.abs(cos(walkCycle)) * -0.013f * bobAmp
-        val breatheY = sin(idleTime * 1.9f) * (if (effectiveAds) 0.0012f else 0.0038f)
-        val breatheX = cos(idleTime * 0.95f) * (if (effectiveAds) 0.0008f else 0.0022f)
 
-        // Decay recoil springs
-        kickZ = Math3D.expDecay(kickZ, 0f, 16f, dt)
-        kickPitch = Math3D.expDecay(kickPitch, 0f, 14f, dt)
-        kickRoll = Math3D.expDecay(kickRoll, 0f, 15f, dt)
-        kickYaw = Math3D.expDecay(kickYaw, 0f, 15f, dt)
-        boltCycle = Math3D.expDecay(boltCycle, 0f, 24f, dt)
-        triggerPull = Math3D.expDecay(triggerPull, 0f, 28f, dt)
-        shakeEnergy = Math3D.expDecay(shakeEnergy, 0f, 16f, dt)
-        camFovOffset = Math3D.expDecay(camFovOffset, 0f, 14f, dt)
-        camRoll = Math3D.expDecay(camRoll, 0f, 10f, dt)
-        headshotZoom = Math3D.expDecay(headshotZoom, 0f, 9.5f, dt)
-        autoFireZoom = Math3D.expDecay(autoFireZoom, 0f, 6.5f, dt)
+        val effectiveAds = wantsAds && !isReloading && !isSwitching && !isTogglingSupp && !isInspecting && weapon != WeaponType.KARAMBIT
+        val prevAds = adsBlend
+        adsBlend = Math3D.expDecay(adsBlend, if (effectiveAds) 1f else 0f, 11.5f, dt)
+        val adsVel = (adsBlend - prevAds) / dt.coerceAtLeast(0.001f)
+        Math3D.springStep(spAdsArc, adsVel * 0.0038f, 180f, 18f, dt)
+        crouchBlend = Math3D.expDecay(crouchBlend, if (isCrouching) 1f else 0f, 9f, dt)
 
-        // Camera recoil smoothly kicks up then recovers naturally
-        camRecoilPitch = Math3D.expDecay(camRecoilPitch, recoilCamTargetP, 20f, dt)
-        camRecoilYaw = Math3D.expDecay(camRecoilYaw, recoilCamTargetY, 20f, dt)
-        recoilCamTargetP = Math3D.expDecay(recoilCamTargetP, 0f, 7.5f, dt)
-        recoilCamTargetY = Math3D.expDecay(recoilCamTargetY, 0f, 8.5f, dt)
+        // Smooth mass-spring-damper inertia sway & strafe lean
+        Math3D.springStep(spSwayX, 0f, 115f, 14f, dt)
+        Math3D.springStep(spSwayY, 0f, 120f, 14.5f, dt)
+        Math3D.springStep(spStrafeX, -strafeInput * 0.016f * (1f - adsBlend * 0.65f), 90f, 13f, dt)
+        Math3D.springStep(spStrafeRoll, -strafeInput * (if (effectiveAds) 0.7f else 2.0f), 85f, 13f, dt)
+        Math3D.springStep(spCrouchDip, 0f, 140f, 15f, dt)
 
-        camShakeX = (Random.nextFloat() * 2f - 1f) * shakeEnergy * 0.018f
-        camShakeY = (Random.nextFloat() * 2f - 1f) * shakeEnergy * 0.014f
+        // Continuous grounded footstep stride (never snaps/freezes mid-step!)
+        moveBlend = Math3D.expDecay(moveBlend, Math3D.clamp(moveSpeed, 0f, 1f), 7.5f, dt)
+        val strideFreq = if (isCrouching) 6.4f else if (effectiveAds) 7.4f else 9.6f
+        walkCycle += dt * strideFreq * (0.28f + moveBlend * 0.72f)
+        val bobScale = moveBlend * (1f - adsBlend * 0.76f)
+        val bobX = sin(walkCycle * 0.5f) * 0.013f * bobScale
+        // Asymmetric footstep vertical curve: quick plant, soft rise
+        val stepRaw = sin(walkCycle)
+        val bobY = (stepRaw * 0.5f + sin(walkCycle * 2f) * 0.14f) * 0.014f * bobScale
+        val bobZ = -abs(cos(walkCycle * 0.5f)) * 0.008f * bobScale * (0.5f + abs(forwardInput) * 0.5f)
+        val bobRoll = cos(walkCycle * 0.5f) * 1.45f * bobScale
+
+        // Organic 3-frequency handheld muscle breathing (human drift, not mechanical sine!)
+        val brScale = if (effectiveAds) (if (isCrouching) 0.16f else 0.28f) else 1.0f
+        val breatheX = (sin(idleTime * 0.83f) * 0.65f + sin(idleTime * 1.71f + 1.2f) * 0.35f) * 0.0028f * brScale
+        val breatheY = (cos(idleTime * 1.42f) * 0.7f + sin(idleTime * 2.33f + 0.6f) * 0.3f) * 0.0040f * brScale
+        val breatheR = sin(idleTime * 0.67f + 0.4f) * 0.55f * brScale
+
+        // Step mass-spring-damper recoil oscillators (natural overshoot & settle!)
+        Math3D.springStep(spKickZ, 0f, 220f, 21f, dt)
+        Math3D.springStep(spKickP, 0f, 195f, 18.5f, dt)
+        Math3D.springStep(spKickY, 0f, 180f, 17f, dt)
+        Math3D.springStep(spKickR, 0f, 175f, 16.5f, dt)
+
+        // Camera damped impulse & organic harmonic shake (zero random frame static!)
+        Math3D.springStep(spCamImpP, 0f, 165f, 17f, dt)
+        Math3D.springStep(spCamImpY, 0f, 160f, 16.5f, dt)
+        Math3D.springStep(spCamImpR, 0f, 145f, 15.5f, dt)
+
+        boltCycle = Math3D.expDecay(boltCycle, 0f, 22f, dt)
+        triggerPull = Math3D.expDecay(triggerPull, 0f, 26f, dt)
+        shakeEnergy = Math3D.expDecay(shakeEnergy, 0f, 11f, dt)
+        camFovOffset = Math3D.expDecay(camFovOffset, 0f, 13f, dt)
+        headshotZoom = Math3D.expDecay(headshotZoom, 0f, 8.5f, dt)
+        autoFireZoom = Math3D.expDecay(autoFireZoom, 0f, 6.2f, dt)
+
+        // Smooth camera recoil climb + natural recovery
+        val recLag = 18f
+        camRecoilPitch = Math3D.expDecay(camRecoilPitch, recoilCamTargetP, recLag, dt) + spCamImpP[0]
+        camRecoilYaw = Math3D.expDecay(camRecoilYaw, recoilCamTargetY, recLag, dt) + spCamImpY[0]
+        recoilCamTargetP = Math3D.expDecay(recoilCamTargetP, 0f, 6.8f, dt)
+        recoilCamTargetY = Math3D.expDecay(recoilCamTargetY, 0f, 7.8f, dt)
+
+        // Multi-frequency damped camera impulse shake (replaces harsh random jitter!)
+        val shX = (sin(shakePhase * 1.13f) * 0.65f + cos(shakePhase * 2.41f) * 0.35f) * shakeEnergy * 0.011f
+        val shY = (cos(shakePhase * 1.47f) * 0.7f + sin(shakePhase * 2.89f) * 0.3f) * shakeEnergy * 0.012f
+        val camBobY = (stepRaw * 0.5f + sin(walkCycle * 2f) * 0.12f) * 0.022f * moveBlend * (1f - adsBlend * 0.6f)
+        val camBobR = cos(walkCycle * 0.5f) * 0.62f * moveBlend * (1f - adsBlend * 0.65f)
+        camShakeX = shX + bobX * 0.35f
+        camShakeY = shY + camBobY + spCrouchDip[0] * 0.08f
+        camRoll = spStrafeRoll[0] + camBobR + spCamImpR[0]
 
         // Base weapon hip vs ADS placement
         var bx: Float; var by: Float; var bz: Float
@@ -266,101 +332,113 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         when (weapon) {
             WeaponType.M4A1 -> {
                 if (isTitleScreen) {
-                    // Dramatic hero showcase angle on title screen!
-                    bx = 0.06f + sin(idleTime * 0.45f) * 0.018f
-                    by = -0.135f + cos(idleTime * 0.6f) * 0.008f
+                    bx = 0.06f + sin(idleTime * 0.42f) * 0.018f
+                    by = -0.132f + cos(idleTime * 0.58f) * 0.008f
                     bz = -0.34f
-                    brx = 4f + sin(idleTime * 0.4f) * 1.5f
-                    bry = -18f + cos(idleTime * 0.35f) * 6f
+                    brx = 4f + sin(idleTime * 0.38f) * 1.4f
+                    bry = -18f + cos(idleTime * 0.32f) * 5.5f
                     brz = -10f
                 } else {
-                    // Align EOTech reticle center (0, 0.084, -0.095) perfectly with camera center during ADS!
-                    bx = Math3D.lerp(0.165f, 0.0f, adsBlend)
-                    by = Math3D.lerp(-0.148f, -0.084f, adsBlend)
-                    bz = Math3D.lerp(-0.295f, -0.185f, adsBlend)
-                    brz = Math3D.lerp(-2.5f, 0f, adsBlend) + bobX * 140f
+                    // Slight natural shoulder tuck forward dip when moving fast from hip
+                    val moveTuck = moveBlend * (1f - adsBlend)
+                    bx = Math3D.lerp(0.162f, 0.0f, adsBlend) + spStrafeX[0]
+                    by = Math3D.lerp(-0.146f, -0.084f, adsBlend) - moveTuck * 0.010f + spAdsArc[0] * 1.4f
+                    bz = Math3D.lerp(-0.296f, -0.185f, adsBlend) - moveTuck * 0.014f
+                    brx = moveTuck * -2.2f
+                    brz = Math3D.lerp(-2.5f, 0f, adsBlend) + bobRoll + spStrafeRoll[0] * 1.9f + spAdsArc[0] * 280f
                 }
             }
             WeaponType.USPS -> {
-                // Iconic spy C.A.R. slight canted hip pose -> crisp centered tritium sights in ADS!
-                bx = Math3D.lerp(0.145f, 0.0f, adsBlend)
-                by = Math3D.lerp(-0.118f, -0.044f, adsBlend)
-                bz = Math3D.lerp(-0.34f, -0.255f, adsBlend)
-                brz = Math3D.lerp(-14f, 0f, adsBlend) // cool spy cant!
+                val moveTuck = moveBlend * (1f - adsBlend)
+                bx = Math3D.lerp(0.142f, 0.0f, adsBlend) + spStrafeX[0]
+                by = Math3D.lerp(-0.118f, -0.044f, adsBlend) - moveTuck * 0.008f
+                bz = Math3D.lerp(-0.335f, -0.255f, adsBlend) - moveTuck * 0.010f
+                brz = Math3D.lerp(-13f, 0f, adsBlend) + bobRoll * 1.2f + spStrafeRoll[0] * 2.2f
             }
             WeaponType.KARAMBIT -> {
-                bx = 0.21f
-                by = -0.14f
-                bz = -0.31f
+                bx = 0.205f + spStrafeX[0]
+                by = -0.138f
+                bz = -0.308f
                 brx = 12f
                 bry = 22f
-                brz = -18f
+                brz = -18f + bobRoll * 1.8f + spStrafeRoll[0] * 2.6f
             }
         }
 
         // Reset articulated sub-parts
-        magOffX = 0f; magOffY = 0f; magOffZ = 0f; magRotX = 0f; magRotZ = 0f
-        boltOffZ = boltCycle * 0.052f
-        slideOffZ = boltCycle * 0.048f
+        magOffX = 0f; magOffY = 0f; magOffZ = 0f; magRotX = 0f; magRotY = 0f; magRotZ = 0f
+        boltOffZ = if (weapon == WeaponType.M4A1 && boltLockedBack) 0.062f else boltCycle * 0.052f
+        slideOffZ = if (weapon == WeaponType.USPS && slideLockedBack) 0.050f else boltCycle * 0.048f
         handleOffZ = 0f
         dustCoverOpen = if (weapon == WeaponType.M4A1 && m4DustOpen) 1f else 0f
         leftHandOffX = 0f; leftHandOffY = 0f; leftHandOffZ = 0f
-        leftHandRotX = 0f; leftHandRotZ = 0f
+        leftHandRotX = 0f; leftHandRotY = 0f; leftHandRotZ = 0f
         suppOffZ = 0f; suppRotZ = 0f
         suppVisible = m4Suppressed
 
-        // --- Reload Animation ---
+        // --- Smooth Catmull-Rom Spline Reloads ---
         if (isReloading) {
             reloadTime += dt
             val t = Math3D.clamp(reloadTime / reloadDuration, 0f, 1f)
             reloadProgress = t
             if (weapon == WeaponType.M4A1) {
-                animateM4Reload(t, reloadEmpty).also {
-                    bx += it[0]; by += it[1]; bz += it[2]
-                    brx += it[3]; bry += it[4]; brz += it[5]
-                }
+                if (reloadEmpty) animateM4EmptyReload(t) else animateM4TacticalReload(t)
             } else if (weapon == WeaponType.USPS) {
-                animatePistolReload(t, reloadEmpty).also {
-                    bx += it[0]; by += it[1]; bz += it[2]
-                    brx += it[3]; bry += it[4]; brz += it[5]
-                }
+                if (reloadEmpty) animatePistolEmptyReload(t) else animatePistolTacticalReload(t)
             }
+            bx += tmpW[0]; by += tmpW[1]; bz += tmpW[2]
+            brx += tmpW[3]; bry += tmpW[4]; brz += tmpW[5]
+            magOffX = tmpM[0]; magOffY = tmpM[1]; magOffZ = tmpM[2]
+            magRotX = tmpM[3]; magRotY = tmpM[4]; magRotZ = tmpM[5]
+            leftHandOffX = tmpH[0]; leftHandOffY = tmpH[1]; leftHandOffZ = tmpH[2]
+            leftHandRotX = tmpH[3]; leftHandRotY = tmpH[4]; leftHandRotZ = tmpH[5]
+            camRoll += tmpC[0]
+            camRecoilPitch += tmpC[1]
             if (t >= 1f) {
                 isReloading = false
                 reloadProgress = 0f
+                boltLockedBack = false
+                slideLockedBack = false
                 onReloadComplete?.invoke()
             }
         }
 
-        // --- Weapon Switching Animation ---
+        // --- Smooth Weapon Switching Animation ---
         if (isSwitching) {
             switchTime += dt
-            val halfDur = 0.24f
+            val halfDur = 0.25f
             if (switchPhase == 0) {
                 val p = Math3D.easeInOutCubic(switchTime / halfDur)
+                bx += p * 0.045f
                 by -= p * 0.34f
-                bz += p * 0.08f
-                brx -= p * 42f
-                brz += p * 28f
+                bz += p * 0.085f
+                brx -= p * 44f
+                bry -= p * 18f
+                brz += p * 32f
+                camRoll += p * 1.4f
                 if (switchTime >= halfDur) {
                     switchPhase = 1
                     switchTime = 0f
                     pendingWeapon?.let { onSwitchSwap?.invoke(it) }
                     pendingWeapon = null
+                    spCamImpP[1] += 10f
                 }
             } else {
-                val p = Math3D.easeOutCubic(switchTime / 0.34f)
+                val raw = Math3D.clamp(switchTime / 0.38f, 0f, 1f)
+                val p = Math3D.easeOutCubic(raw)
+                // Subtle settle overshoot on shoulder snap
+                val settle = sin(raw * PI.toFloat()) * (1f - raw) * 0.022f
                 val inv = 1f - p
-                by -= inv * 0.32f
-                bz += inv * 0.07f
-                brx -= inv * 34f
+                bx -= inv * 0.04f
+                by -= inv * 0.32f - settle
+                bz += inv * 0.08f
+                brx -= inv * 34f + settle * 120f
                 if (weapon == WeaponType.KARAMBIT) {
-                    // Stylish Karambit finger-ring spin draw!
                     brz += inv * 360f
                 } else {
                     brz += inv * 24f
                 }
-                if (switchTime >= 0.34f) isSwitching = false
+                if (raw >= 1f) isSwitching = false
             }
         }
 
@@ -368,25 +446,27 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         if (isTogglingSupp) {
             suppAnimTime += dt
             val t = Math3D.clamp(suppAnimTime / suppAnimDuration, 0f, 1f)
-            val tilt = Math3D.bellCurve(t)
-            bx -= tilt * 0.07f
-            by += tilt * 0.02f
-            bz += tilt * 0.04f
-            brx += tilt * 12f
-            bry -= tilt * 32f
-            brz += tilt * 24f
-            // Left hand reaches forward to the muzzle crown and twists suppressor!
-            leftHandOffX += tilt * 0.02f
-            leftHandOffY += tilt * 0.05f
-            leftHandOffZ -= tilt * 0.28f
-            leftHandRotZ += sin(t * PI.toFloat() * 4f) * 18f * tilt
+            val tilt = Math3D.smoothstep(t * 3.8f) * Math3D.smoothstep((1f - t) * 3.8f)
+            bx -= tilt * 0.068f
+            by += tilt * 0.018f
+            bz += tilt * 0.036f
+            brx += tilt * 11f
+            bry -= tilt * 30f
+            brz += tilt * 26f
+            camRoll += tilt * 1.6f
+            leftHandOffX += tilt * 0.028f
+            leftHandOffY += tilt * 0.062f
+            leftHandOffZ -= tilt * 0.275f
+            leftHandRotZ += sin(t * PI.toFloat() * 4f) * 24f * tilt
             if (t >= 0.5f && !suppSwapped) {
                 m4Suppressed = suppTargetState
                 suppSwapped = true
                 soundEngine.playBoltRack()
+                spKickZ[1] += 0.30f
+                spKickR[1] -= 18f
             }
-            suppVisible = m4Suppressed || (t > 0.25f && suppTargetState)
-            val slideAmt = if (suppTargetState) (1f - Math3D.clamp((t - 0.25f) / 0.55f, 0f, 1f)) else Math3D.clamp((t - 0.15f) / 0.65f, 0f, 1f)
+            suppVisible = m4Suppressed || (t > 0.24f && suppTargetState)
+            val slideAmt = if (suppTargetState) (1f - Math3D.clamp((t - 0.22f) / 0.56f, 0f, 1f)) else Math3D.clamp((t - 0.14f) / 0.68f, 0f, 1f)
             suppOffZ = -slideAmt * 0.14f
             suppRotZ = t * 540f
             if (t >= 1f) {
@@ -397,24 +477,21 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             }
         }
 
-        // --- Weapon Inspect Animation ---
+        // --- Smooth Weapon Inspect Animation ---
         if (isInspecting) {
             inspectTime += dt
             val t = Math3D.clamp(inspectTime / inspectDuration, 0f, 1f)
-            val envelope = Math3D.smoothstep(t * 4f) * Math3D.smoothstep((1f - t) * 4f)
-            val phase2 = Math3D.bellCurve(Math3D.clamp((t - 0.25f) / 0.55f, 0f, 1f))
-            bx -= envelope * 0.11f
-            by += envelope * 0.04f
-            bz += envelope * 0.04f
-            brx += envelope * 14f
-            bry -= envelope * 36f - phase2 * 64f
-            brz += envelope * 42f - phase2 * 30f
-            if (weapon == WeaponType.M4A1 && t in 0.4f..0.72f) {
-                handleOffZ = Math3D.bellCurve((t - 0.4f) / 0.32f) * 0.036f
-                boltOffZ = handleOffZ * 0.9f
+            Math3D.samplePose7(M4_INSPECT_KEYS, t, tmpW)
+            bx += tmpW[0]; by += tmpW[1]; bz += tmpW[2]
+            brx += tmpW[3]; bry += tmpW[4]; brz += tmpW[5]
+            camRoll += tmpW[5] * 0.045f
+            if (weapon == WeaponType.M4A1 && t in 0.42f..0.72f) {
+                val p = Math3D.bellCurve((t - 0.42f) / 0.30f)
+                handleOffZ = p * 0.036f
+                boltOffZ = maxOf(boltOffZ, handleOffZ * 0.92f)
             }
             if (weapon == WeaponType.KARAMBIT) {
-                brz += t * 720f
+                brz += Math3D.easeInOutCubic(t) * 720f
             }
             if (t >= 1f) isInspecting = false
         }
@@ -423,174 +500,312 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         if (weapon == WeaponType.KARAMBIT && slashTime >= 0f) {
             slashTime += dt
             val t = Math3D.clamp(slashTime / slashDuration, 0f, 1f)
-            val arc = sin(t * PI.toFloat())
+            val arc = sin(Math3D.easeOutCubic(t) * PI.toFloat())
             val dir = if (slashCombo == 0) 1f else -1f
-            bx -= arc * 0.36f * dir + (if (dir < 0) -0.18f * arc else 0f)
-            by += arc * 0.06f
-            bz -= arc * 0.14f
+            bx -= arc * 0.35f * dir + (if (dir < 0) -0.17f * arc else 0f)
+            by += arc * 0.055f
+            bz -= arc * 0.145f
             brx -= arc * 26f
-            bry += arc * 58f * dir
-            brz += arc * 68f * dir
+            bry += arc * 56f * dir
+            brz += arc * 66f * dir
             if (t >= 1f) slashTime = -1f
         }
 
-        // Apply final transform with sway, bob, breathing, and recoil
+        // Final weapon transform with spring sway, continuous bob, organic breathing & recoil!
         val swayScale = 1f - adsBlend * 0.72f
-        posX = bx + bobX + breatheX + swayX * swayScale
-        posY = by + bobY + breatheY + swayY * swayScale - kickZ * 0.12f
-        posZ = bz + kickZ
-        rotX = brx + kickPitch + swayY * 140f * swayScale
-        rotY = bry + kickYaw + swayX * -175f * swayScale
-        rotZ = brz + kickRoll
+        posX = bx + bobX + breatheX + spSwayX[0] * swayScale
+        posY = by + bobY + breatheY + spSwayY[0] * swayScale + spCrouchDip[0] * 0.024f - spKickZ[0] * 0.14f
+        posZ = bz + bobZ + spKickZ[0]
+        rotX = brx + spKickP[0] + spSwayY[0] * 145f * swayScale + breatheR * 0.45f
+        rotY = bry + spKickY[0] + spSwayX[0] * -175f * swayScale
+        rotZ = brz + spKickR[0] + breatheR
     }
 
-    private fun animateM4Reload(t: Float, empty: Boolean): FloatArray {
-        val out = FloatArray(6)
-        // Stage 1 (0.00 - 0.18): Cant weapon smoothly left, exposing left magwell & receiver; left hand reaches down to curved PMAG
-        if (t < 0.18f) {
-            val p = Math3D.easeInOutCubic(t / 0.18f)
-            out[0] = -0.048f * p; out[1] = -0.012f * p; out[2] = 0.036f * p
-            out[3] = 11f * p; out[4] = -24f * p; out[5] = 34f * p
-            leftHandOffX = 0.012f * p
-            leftHandOffY = -0.088f * p
-            leftHandOffZ = 0.20f * p
-            leftHandRotX = 14f * p
+    private fun animateM4TacticalReload(t: Float) {
+        Math3D.samplePose7(M4_TAC_WEAPON, t, tmpW)
+        Math3D.samplePose7(M4_TAC_MAG, t, tmpM)
+        Math3D.samplePose7(M4_TAC_HAND, t, tmpH)
+        tmpC[0] = tmpW[5] * 0.068f // Natural head lean with rifle cant
+        tmpC[1] = -tmpW[3] * 0.065f
+
+        if (t >= 0.18f && !reloadMagOutPlayed) {
+            reloadMagOutPlayed = true
+            soundEngine.playMagOut()
+            spKickP[1] += 18f
+            spKickZ[1] -= 0.16f
+            spCamImpR[1] += 7f
         }
-        // Stage 2 (0.18 - 0.44): Press mag release & yank empty magazine diagonally down-left out of frame!
-        else if (t < 0.44f) {
-            if (!reloadMagOutPlayed) {
-                reloadMagOutPlayed = true
-                soundEngine.playMagOut()
-                kickPitch += 0.45f
-            }
-            val p = Math3D.easeInOutCubic((t - 0.18f) / 0.26f)
-            out[0] = -0.048f; out[1] = -0.012f + 0.022f * p; out[2] = 0.036f
-            out[3] = 11f + 7f * p; out[4] = -24f; out[5] = 34f + 11f * p
-            magOffX = -0.14f * p
-            magOffY = -0.44f * p
-            magOffZ = 0.08f * p
-            magRotX = -32f * p
-            magRotZ = 18f * p
-            leftHandOffX = 0.012f - 0.11f * p
-            leftHandOffY = -0.088f - 0.34f * p
-            leftHandOffZ = 0.20f + 0.07f * p
-            leftHandRotX = 14f - 28f * p
+        if (t >= 0.68f && !reloadMagInPlayed) {
+            reloadMagInPlayed = true
+            soundEngine.playMagIn()
+            spKickP[1] -= 48f
+            spKickZ[1] -= 0.34f
+            spKickR[1] += 24f
+            spCamImpP[1] -= 18f
+            spCamImpR[1] -= 11f
+            shakeEnergy = (shakeEnergy + 0.42f).coerceAtMost(1.1f)
         }
-        // Stage 3 (0.44 - 0.70): Bring fresh curved PMAG from bottom-left, align, then slam sharply into magwell!
-        else if (t < 0.70f) {
-            val raw = (t - 0.44f) / 0.26f
-            // First 62% sweeps up near magwell, final 38% locks cleanly upward!
-            val p = if (raw < 0.62f) Math3D.easeOutCubic(raw / 0.62f) * 0.78f else 0.78f + Math3D.easeInOutCubic((raw - 0.62f) / 0.38f) * 0.22f
-            val inv = 1f - p
-            val seatThump = if (raw > 0.84f) sin((raw - 0.84f) / 0.16f * PI.toFloat()) * 0.032f else 0f
-            out[0] = -0.048f; out[1] = 0.010f + seatThump; out[2] = 0.036f - seatThump * 0.3f
-            out[3] = 18f - 6f * p - seatThump * 80f; out[4] = -24f; out[5] = 45f - 13f * p
-            magOffX = -0.14f * inv
-            magOffY = -0.44f * inv
-            magOffZ = 0.08f * inv
-            magRotX = -32f * inv
-            magRotZ = 18f * inv
-            leftHandOffX = 0.012f - 0.11f * inv
-            leftHandOffY = -0.088f - 0.34f * inv
-            leftHandOffZ = 0.20f + 0.07f * inv
-            leftHandRotX = 14f * p
-            if (raw > 0.84f && !reloadMagInPlayed) {
-                reloadMagInPlayed = true
-                soundEngine.playMagIn()
-                kickPitch -= 1.8f
-                kickZ -= 0.016f
-                shakeEnergy = (shakeEnergy + 0.55f).coerceAtMost(1.4f)
-            }
-        }
-        // Stage 4: If EMPTY reload -> left hand sweeps up & racks T-charging handle sharply, slamming chrome BCG home!
-        else if (empty && t < 0.89f) {
-            val p = Math3D.clamp((t - 0.70f) / 0.19f, 0f, 1f)
-            // Fast pull back (0..0.52), instant spring slam forward (0.52..0.75)
-            val pull = if (p < 0.55f) Math3D.easeOutCubic(p / 0.55f) else (1f - Math3D.clamp((p - 0.55f) / 0.22f, 0f, 1f))
-            out[0] = -0.048f + 0.025f * p; out[1] = 0.010f; out[2] = 0.036f + 0.042f * pull
-            out[3] = 12f - 10f * pull; out[4] = -24f + 14f * p; out[5] = 32f - 22f * p
-            handleOffZ = pull * 0.074f
-            boltOffZ = pull * 0.068f
-            leftHandOffX = 0.038f * pull
-            leftHandOffY = 0.115f * pull - 0.088f * (1f - pull)
-            leftHandOffZ = 0.36f * pull + 0.20f * (1f - pull)
-            leftHandRotX = -16f * pull
-            leftHandRotZ = -18f * pull
-            if (p > 0.56f && !reloadBoltPlayed) {
-                reloadBoltPlayed = true
-                soundEngine.playBoltRack()
-                kickZ += 0.026f
-                kickPitch += 1.6f
-                kickRoll -= 1.5f
-                shakeEnergy = (shakeEnergy + 0.70f).coerceAtMost(1.5f)
-            }
-        }
-        // Stage 5: Smooth return to tactical ready stance
-        else {
-            val startT = if (empty) 0.89f else 0.70f
-            val p = Math3D.easeOutCubic((t - startT) / (1f - startT))
-            val inv = 1f - p
-            out[0] = -0.048f * inv; out[1] = 0.010f * inv; out[2] = 0.036f * inv
-            out[3] = 12f * inv; out[4] = -24f * inv; out[5] = 32f * inv
-            leftHandOffX = 0.012f * inv
-            leftHandOffY = -0.088f * inv
-            leftHandOffZ = 0.20f * inv
-            leftHandRotX = 14f * inv
-        }
-        return out
     }
 
-    private fun animatePistolReload(t: Float, empty: Boolean): FloatArray {
-        val out = FloatArray(6)
-        if (t < 0.34f) {
-            if (t > 0.10f && !reloadMagOutPlayed) {
-                reloadMagOutPlayed = true
-                soundEngine.playMagOut()
-                kickPitch += 0.35f
-            }
-            val p = Math3D.easeInOutCubic(t / 0.34f)
-            out[0] = -0.055f * p; out[1] = -0.022f * p; out[2] = 0.02f * p
-            out[3] = 18f * p; out[4] = -14f * p; out[5] = -34f * p
-            magOffX = -0.06f * p
-            magOffY = -0.34f * p
-            magOffZ = 0.04f * p
-            leftHandOffY = -0.24f * p
-            leftHandOffZ = 0.05f * p
-        } else if (t < 0.70f) {
-            val raw = (t - 0.34f) / 0.36f
-            val p = Math3D.easeOutCubic(raw)
-            val inv = 1f - p
-            val thump = if (raw > 0.84f) sin((raw - 0.84f) / 0.16f * PI.toFloat()) * 0.024f else 0f
-            out[0] = -0.055f; out[1] = -0.022f + thump; out[2] = 0.02f
-            out[3] = 18f - thump * 60f; out[4] = -14f; out[5] = -34f
-            magOffX = -0.06f * inv
-            magOffY = -0.34f * inv
-            magOffZ = 0.04f * inv
-            leftHandOffY = -0.24f * inv
-            leftHandOffZ = 0.05f * inv
-            if (raw > 0.82f && !reloadMagInPlayed) {
-                reloadMagInPlayed = true
-                soundEngine.playMagIn()
-                kickPitch -= 1.4f
-                shakeEnergy = (shakeEnergy + 0.45f).coerceAtMost(1.2f)
-            }
-        } else {
-            val p = Math3D.clamp((t - 0.70f) / 0.30f, 0f, 1f)
-            val inv = 1f - Math3D.easeOutCubic(p)
-            out[0] = -0.055f * inv; out[2] = 0.02f * inv
-            out[3] = 18f * inv; out[4] = -14f * inv; out[5] = -34f * inv
-            if (empty) {
-                val rack = if (p < 0.5f) Math3D.easeOutCubic(p / 0.5f) else (1f - Math3D.clamp((p - 0.5f) / 0.28f, 0f, 1f))
-                slideOffZ = rack * 0.058f
-                out[2] += rack * 0.025f
-                if (p > 0.48f && !reloadBoltPlayed) {
-                    reloadBoltPlayed = true
-                    soundEngine.playBoltRack()
-                    kickZ += 0.020f
-                    shakeEnergy = (shakeEnergy + 0.5f).coerceAtMost(1.2f)
-                }
-            }
+    private fun animateM4EmptyReload(t: Float) {
+        Math3D.samplePose7(M4_EMP_WEAPON, t, tmpW)
+        Math3D.samplePose7(M4_EMP_MAG, t, tmpM)
+        Math3D.samplePose7(M4_EMP_HAND, t, tmpH)
+        tmpC[0] = tmpW[5] * 0.072f
+        tmpC[1] = -tmpW[3] * 0.062f
+
+        if (t >= 0.15f && !reloadMagOutPlayed) {
+            reloadMagOutPlayed = true
+            soundEngine.playMagOut()
+            spKickP[1] += 18f
+            spKickZ[1] -= 0.16f
+            spCamImpR[1] += 7f
         }
-        return out
+        if (t >= 0.56f && !reloadMagInPlayed) {
+            reloadMagInPlayed = true
+            soundEngine.playMagIn()
+            spKickP[1] -= 52f
+            spKickZ[1] -= 0.36f
+            spKickR[1] += 26f
+            spCamImpP[1] -= 20f
+            spCamImpR[1] -= 12f
+            shakeEnergy = (shakeEnergy + 0.45f).coerceAtMost(1.2f)
+        }
+        // Bolt catch slap releases the locked-back chrome BCG sharply home!
+        if (t >= 0.76f && !reloadBoltPlayed) {
+            reloadBoltPlayed = true
+            boltLockedBack = false
+            boltCycle = 0.85f // quick forward slam follow-through
+            soundEngine.playBoltRack()
+            spKickZ[1] += 0.58f
+            spKickP[1] += 42f
+            spKickR[1] -= 34f
+            spCamImpP[1] += 16f
+            spCamImpR[1] -= 14f
+            shakeEnergy = (shakeEnergy + 0.55f).coerceAtMost(1.3f)
+        }
+    }
+
+    private fun animatePistolTacticalReload(t: Float) {
+        Math3D.samplePose7(USP_TAC_WEAPON, t, tmpW)
+        Math3D.samplePose7(USP_TAC_MAG, t, tmpM)
+        Math3D.samplePose7(USP_TAC_HAND, t, tmpH)
+        tmpC[0] = tmpW[5] * -0.055f
+        tmpC[1] = -tmpW[3] * 0.055f
+
+        if (t >= 0.14f && !reloadMagOutPlayed) {
+            reloadMagOutPlayed = true
+            soundEngine.playMagOut()
+            spKickP[1] += 14f
+        }
+        if (t >= 0.64f && !reloadMagInPlayed) {
+            reloadMagInPlayed = true
+            soundEngine.playMagIn()
+            spKickP[1] -= 42f
+            spKickZ[1] -= 0.24f
+            spCamImpP[1] -= 14f
+            shakeEnergy = (shakeEnergy + 0.34f).coerceAtMost(1.0f)
+        }
+    }
+
+    private fun animatePistolEmptyReload(t: Float) {
+        Math3D.samplePose7(USP_EMP_WEAPON, t, tmpW)
+        Math3D.samplePose7(USP_EMP_MAG, t, tmpM)
+        Math3D.samplePose7(USP_EMP_HAND, t, tmpH)
+        tmpC[0] = tmpW[5] * -0.058f
+        tmpC[1] = -tmpW[3] * 0.055f
+
+        if (t >= 0.12f && !reloadMagOutPlayed) {
+            reloadMagOutPlayed = true
+            soundEngine.playMagOut()
+            spKickP[1] += 14f
+        }
+        if (t >= 0.52f && !reloadMagInPlayed) {
+            reloadMagInPlayed = true
+            soundEngine.playMagIn()
+            spKickP[1] -= 44f
+            spKickZ[1] -= 0.26f
+            spCamImpP[1] -= 15f
+            shakeEnergy = (shakeEnergy + 0.36f).coerceAtMost(1.0f)
+        }
+        // Left hand overhand pulls rear slide slightly then releases locked-back slide forward!
+        if (t in 0.66f..0.77f) {
+            val u = Math3D.clamp((t - 0.66f) / 0.11f, 0f, 1f)
+            slideOffZ = 0.050f + u * 0.022f
+        }
+        if (t >= 0.77f && !reloadBoltPlayed) {
+            reloadBoltPlayed = true
+            slideLockedBack = false
+            boltCycle = 0.65f
+            soundEngine.playBoltRack()
+            spKickZ[1] += 0.44f
+            spKickP[1] += 28f
+            spKickR[1] -= 22f
+            spCamImpP[1] += 12f
+            shakeEnergy = (shakeEnergy + 0.40f).coerceAtMost(1.1f)
+        }
+    }
+
+    companion object {
+        // Keyframe format: [t, x, y, z, rx, ry, rz]
+        // M4A1 left hand rests at (-0.010, -0.056, -0.308), magwell mouth is at (0, -0.025, -0.102)
+        // So moving left hand onto magwell requires delta (~ +0.010, -0.055, +0.205)
+
+        private val M4_TAC_WEAPON = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f,
+            0.14f, -0.042f, -0.014f,  0.044f,  10f, -20f,  34f,
+            0.22f, -0.046f, -0.008f,  0.046f,  13f, -22f,  37f,
+            0.38f, -0.042f,  0.008f,  0.042f,  16f, -20f,  39f,
+            0.50f, -0.040f,  0.014f,  0.040f,  18f, -22f,  40f,
+            0.64f, -0.044f,  0.002f,  0.044f,  15f, -21f,  36f,
+            0.70f, -0.046f,  0.026f,  0.036f,   9f, -20f,  31f, // Firm magwell seat impulse!
+            0.78f, -0.038f,  0.008f,  0.034f,  11f, -18f,  26f,
+            0.91f, -0.008f, -0.004f,  0.004f,   1f,   2f,  -3f, // Natural overshoot settle
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
+        )
+        private val M4_TAC_MAG = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f,
+            0.17f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f,
+            0.24f,  0.000f, -0.055f,  0.012f, -10f,  0f,   4f, // Release & rock forward-down
+            0.38f, -0.078f, -0.340f,  0.055f, -28f,  8f,  14f, // Pull clear out of frame
+            0.48f, -0.095f, -0.440f,  0.068f, -32f,  8f,  16f, // Pouch swap
+            0.60f, -0.018f, -0.105f,  0.022f, -14f,  2f,   5f, // Fresh mag aligned under mouth
+            0.64f, -0.003f, -0.048f,  0.008f,  -6f,  0f,   1f, // Brief indexing beat
+            0.69f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f, // Driven home!
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f
+        )
+        private val M4_TAC_HAND = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f,
+            0.14f,  0.008f, -0.066f,  0.205f,  16f, -6f,  -8f, // Grabs PMAG squarely
+            0.24f,  0.008f, -0.120f,  0.214f,   6f, -4f,  -4f, // Pulls straight down with mag
+            0.38f, -0.068f, -0.360f,  0.252f, -16f,  4f,   8f,
+            0.48f, -0.085f, -0.420f,  0.262f, -20f,  4f,  10f,
+            0.60f, -0.008f, -0.172f,  0.222f,   0f, -2f,  -2f,
+            0.64f,  0.006f, -0.118f,  0.210f,  10f, -5f,  -6f,
+            0.69f,  0.010f, -0.066f,  0.204f,  18f, -6f,  -8f, // Locks mag in
+            0.73f,  0.010f, -0.092f,  0.206f,  12f, -5f,  -6f, // Quick tug/seat tap
+            0.77f,  0.008f, -0.068f,  0.204f,  15f, -5f,  -6f,
+            0.90f, -0.004f,  0.004f, -0.008f,  -2f,  1f,   2f, // Overshoot return to foregrip
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f
+        )
+
+        // M4A1 Empty Reload: adds crisp left-side BOLT CATCH SLAP (zero clipping through EOTech!)
+        private val M4_EMP_WEAPON = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f,
+            0.12f, -0.044f, -0.016f,  0.046f,  10f, -20f,  35f,
+            0.19f, -0.048f, -0.008f,  0.048f,  14f, -23f,  38f,
+            0.32f, -0.042f,  0.008f,  0.044f,  16f, -21f,  40f,
+            0.41f, -0.040f,  0.014f,  0.040f,  18f, -22f,  41f,
+            0.52f, -0.046f,  0.000f,  0.044f,  15f, -21f,  36f,
+            0.57f, -0.046f,  0.028f,  0.036f,   8f, -19f,  30f, // Hard magwell seat!
+            0.66f, -0.032f,  0.006f,  0.032f,   6f, -13f,  23f, // Present left receiver bolt catch
+            0.74f, -0.028f,  0.004f,  0.034f,   5f, -11f,  21f, // Anticipation hover
+            0.77f, -0.016f, -0.008f,  0.048f,   1f,  -8f,  16f, // Bolt catch slap recoil!
+            0.84f, -0.018f, -0.004f,  0.028f,   4f,  -9f,  14f,
+            0.93f, -0.006f, -0.003f,  0.004f,   1f,   2f,  -3f, // Shoulder settle overshoot
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
+        )
+        private val M4_EMP_MAG = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f,
+            0.14f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f,
+            0.20f,  0.000f, -0.060f,  0.012f, -10f,  0f,   4f,
+            0.31f, -0.082f, -0.350f,  0.056f, -28f,  8f,  15f,
+            0.40f, -0.098f, -0.440f,  0.068f, -32f,  8f,  16f,
+            0.49f, -0.018f, -0.105f,  0.022f, -14f,  2f,   5f,
+            0.53f, -0.003f, -0.048f,  0.008f,  -6f,  0f,   1f,
+            0.56f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f,
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f
+        )
+        private val M4_EMP_HAND = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f,
+            0.12f,  0.008f, -0.066f,  0.205f,  16f,  -6f,  -8f,
+            0.20f,  0.008f, -0.124f,  0.214f,   6f,  -4f,  -4f,
+            0.31f, -0.072f, -0.365f,  0.252f, -16f,   4f,   8f,
+            0.40f, -0.088f, -0.425f,  0.262f, -20f,   4f,  10f,
+            0.49f, -0.008f, -0.172f,  0.222f,   0f,  -2f,  -2f,
+            0.53f,  0.006f, -0.118f,  0.210f,  10f,  -5f,  -6f,
+            0.56f,  0.010f, -0.066f,  0.204f,  18f,  -6f,  -8f,
+            0.61f,  0.010f, -0.088f,  0.206f,  12f,  -5f,  -6f,
+            0.68f, -0.056f,  0.022f,  0.236f,   6f, -16f, -34f, // Swing OUT around left side
+            0.73f, -0.052f,  0.054f,  0.246f,   4f, -14f, -36f, // Hover cleanly beside bolt catch!
+            0.76f, -0.018f,  0.054f,  0.248f,   8f,  -6f, -22f, // Sharp slap into bolt catch paddle!
+            0.81f, -0.044f,  0.046f,  0.225f,   4f,  -8f, -24f, // Rebound off paddle
+            0.93f, -0.004f,  0.004f, -0.008f,  -2f,   1f,   2f, // Return cleanly along rail
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
+        )
+
+        // USP-S Tactical & Empty Reloads (left hand follows angled grip axis & physically racks slide!)
+        private val USP_TAC_WEAPON = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f,
+            0.16f, -0.044f, -0.018f,  0.026f,  16f, -14f, -28f,
+            0.34f, -0.048f, -0.010f,  0.026f,  20f, -16f, -32f,
+            0.54f, -0.046f, -0.016f,  0.026f,  18f, -15f, -30f,
+            0.66f, -0.046f,  0.010f,  0.022f,  12f, -14f, -26f, // Firm mag slap!
+            0.84f, -0.008f, -0.003f,  0.004f,   1f,   2f,   3f,
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
+        )
+        private val USP_TAC_MAG = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,  0f,
+            0.14f,  0.000f,  0.000f,  0.000f,   0f,  0f,  0f,
+            0.32f, -0.018f, -0.260f,  0.072f, -14f,  0f,  0f,
+            0.46f, -0.028f, -0.340f,  0.095f, -18f,  0f,  0f,
+            0.58f, -0.008f, -0.078f,  0.022f,  -4f,  0f,  0f,
+            0.65f,  0.000f,  0.000f,  0.000f,   0f,  0f,  0f,
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,  0f
+        )
+        private val USP_TAC_HAND = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f,
+            0.16f, -0.006f, -0.052f,  0.016f,   8f,  0f,  -6f,
+            0.34f, -0.018f, -0.265f,  0.068f, -10f,  0f,   4f,
+            0.46f, -0.024f, -0.320f,  0.088f, -12f,  0f,   4f,
+            0.58f, -0.004f, -0.085f,  0.024f,   4f,  0f,  -4f,
+            0.66f,  0.000f, -0.014f,  0.006f,   8f,  0f,  -4f,
+            0.84f, -0.002f,  0.004f, -0.002f,  -1f,  0f,   1f,
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f
+        )
+
+        private val USP_EMP_WEAPON = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f,
+            0.12f, -0.046f, -0.018f,  0.028f,  16f, -14f, -28f,
+            0.28f, -0.050f, -0.008f,  0.028f,  20f, -16f, -32f,
+            0.44f, -0.046f, -0.016f,  0.028f,  18f, -15f, -30f,
+            0.53f, -0.046f,  0.012f,  0.022f,  12f, -14f, -26f, // Mag seated!
+            0.65f, -0.030f, -0.004f,  0.024f,   8f,  -8f, -18f, // Present rear slide
+            0.76f, -0.024f, -0.010f,  0.042f,   3f,  -6f, -14f, // Pull slide back
+            0.80f, -0.018f, -0.002f,  0.014f,   1f,  -4f,  -8f, // Slide slams home!
+            0.92f, -0.006f, -0.002f,  0.003f,   1f,   2f,   2f,
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
+        )
+        private val USP_EMP_MAG = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,  0f,
+            0.11f,  0.000f,  0.000f,  0.000f,   0f,  0f,  0f,
+            0.26f, -0.018f, -0.260f,  0.072f, -14f,  0f,  0f,
+            0.37f, -0.028f, -0.340f,  0.095f, -18f,  0f,  0f,
+            0.47f, -0.008f, -0.078f,  0.022f,  -4f,  0f,  0f,
+            0.52f,  0.000f,  0.000f,  0.000f,   0f,  0f,  0f,
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,  0f
+        )
+        private val USP_EMP_HAND = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f,
+            0.12f, -0.006f, -0.052f,  0.016f,   8f,   0f,  -6f,
+            0.26f, -0.018f, -0.265f,  0.068f, -10f,   0f,   4f,
+            0.37f, -0.024f, -0.320f,  0.088f, -12f,   0f,   4f,
+            0.47f, -0.004f, -0.085f,  0.024f,   4f,   0f,  -4f,
+            0.53f,  0.000f, -0.014f,  0.006f,   8f,   0f,  -4f,
+            0.66f,  0.014f,  0.096f,  0.008f,  -8f, -10f, -22f, // Overhand grab slide!
+            0.76f,  0.014f,  0.096f,  0.044f, -10f, -10f, -24f, // Pull slide back!
+            0.80f, -0.014f,  0.086f,  0.052f,  -6f,  -4f, -16f, // Release!
+            0.93f, -0.002f,  0.004f, -0.002f,  -1f,   0f,   1f,
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
+        )
+
+        private val M4_INSPECT_KEYS = floatArrayOf(
+            0.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f,
+            0.18f, -0.098f,  0.032f,  0.042f,  12f, -34f,  42f,
+            0.42f, -0.112f,  0.040f,  0.038f,  16f, -38f,  46f,
+            0.66f, -0.082f,  0.028f,  0.036f,   8f,  26f,  12f,
+            0.84f, -0.040f,  0.010f,  0.020f,   4f,   8f,   6f,
+            1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
+        )
     }
 }

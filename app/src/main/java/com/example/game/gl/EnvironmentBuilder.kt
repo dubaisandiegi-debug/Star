@@ -3,18 +3,19 @@ package com.example.game.gl
 import com.example.game.math.AABB
 
 /**
- * Builds the atmospheric BLACK SITE 04 underground wet-concrete spy firing facility.
+ * Builds the daylight-lit industrial warehouse tactical firing range.
  * Dimensions: X in [-11, 11], Z in [-40, 8], Y in [0, 7.2].
  * Player spawns around (0, 1.65, 3.2) facing downrange (-Z).
  */
 class EnvironmentScene(tex: ProceduralTextures) {
     val staticParts = ArrayList<MeshPart>()
-    val lightFixtures = ArrayList<FloatArray>() // [x, y, z, w, d]
+    val lightFixtures = ArrayList<FloatArray>() // [x, y, z, w, d] overhead skylight panels
     val colliders = ArrayList<AABB>()
 
     // Reusable dynamic target & prop meshes
     val targetTorsoMesh: MeshPart
     val targetHeadMesh: MeshPart
+    val targetVisorSlitMesh: MeshPart
     val targetStandMesh: MeshPart
     val gongMesh: MeshPart
     val gongFrameMesh: MeshPart
@@ -24,35 +25,33 @@ class EnvironmentScene(tex: ProceduralTextures) {
     val quadMesh: Mesh
 
     init {
-        val matFloor = MaterialDef(0.95f, 0.96f, 1.0f, metallic = 0.28f, roughness = 0.26f, textureId = tex.wetConcrete, bumpStrength = 0.35f)
-        val matWall = MaterialDef(0.92f, 0.94f, 0.96f, metallic = 0.08f, roughness = 0.72f, textureId = tex.bunkerWall, bumpStrength = 0.32f)
-        val matCeiling = MaterialDef(0.85f, 0.88f, 0.92f, metallic = 0.45f, roughness = 0.56f, textureId = tex.ceilingMetal, bumpStrength = 0.25f)
-        val matPillar = MaterialDef(0.32f, 0.35f, 0.39f, metallic = 0.22f, roughness = 0.62f, textureId = tex.bunkerWall, bumpStrength = 0.30f)
-        val matBeam = MaterialDef(0.18f, 0.20f, 0.24f, metallic = 0.85f, roughness = 0.38f, textureId = tex.gunmetal, bumpStrength = 0.28f)
-        val matCrate = MaterialDef(0.95f, 0.95f, 0.92f, metallic = 0.44f, roughness = 0.54f, textureId = tex.steelCrate, bumpStrength = 0.38f)
-        val matExit = MaterialDef(0.15f, 0.95f, 0.45f, emissive = 2.0f, emissiveR = 0.1f, emissiveG = 1.0f, emissiveB = 0.4f)
-        val matAmberStrip = MaterialDef(1.0f, 0.70f, 0.10f, emissive = 1.6f, emissiveR = 1.0f, emissiveG = 0.65f, emissiveB = 0.08f)
+        val matFloor = MaterialDef(0.96f, 0.96f, 0.97f, metallic = 0.04f, roughness = 0.68f, textureId = tex.wetConcrete, bumpStrength = 0.28f)
+        val matWall = MaterialDef(0.95f, 0.96f, 0.98f, metallic = 0.22f, roughness = 0.60f, textureId = tex.bunkerWall, bumpStrength = 0.36f)
+        val matCeiling = MaterialDef(0.88f, 0.90f, 0.94f, metallic = 0.35f, roughness = 0.58f, textureId = tex.ceilingMetal, bumpStrength = 0.26f)
+        val matPillar = MaterialDef(0.82f, 0.84f, 0.86f, metallic = 0.14f, roughness = 0.68f, textureId = tex.bunkerWall, bumpStrength = 0.32f)
+        val matBeam = MaterialDef(0.28f, 0.31f, 0.35f, metallic = 0.72f, roughness = 0.44f, textureId = tex.gunmetal, bumpStrength = 0.26f)
+        val matCrate = MaterialDef(0.96f, 0.97f, 0.98f, metallic = 0.46f, roughness = 0.50f, textureId = tex.steelCrate, bumpStrength = 0.40f)
+        val matPallet = MaterialDef(0.95f, 0.96f, 0.98f, metallic = 0.42f, roughness = 0.48f, textureId = tex.palletPlate, bumpStrength = 0.34f)
+        val matHelmet = MaterialDef(0.96f, 0.94f, 0.90f, metallic = 0.12f, roughness = 0.58f, textureId = tex.helmetTan, bumpStrength = 0.32f)
+        val matExit = MaterialDef(0.18f, 0.90f, 0.46f, emissive = 1.4f, emissiveR = 0.12f, emissiveG = 0.95f, emissiveB = 0.42f)
+        val matLaneYellow = MaterialDef(0.86f, 0.68f, 0.14f, metallic = 0.02f, roughness = 0.72f)
 
-        // Floor (wet concrete with expansion joints & subtle puddle sheen)
+        // Floor (poured daylight concrete with expansion joints)
         staticParts.add(MeshPart(MeshBuilder().apply {
             addQuad(-11f, 0f, 8f, 11f, 0f, 8f, 11f, 0f, -40f, -11f, 0f, -40f, 0f, 1f, 0f, 6f, 12f)
         }.build(), matFloor))
 
-        // Ceiling
+        // Ceiling (corrugated steel roof deck)
         staticParts.add(MeshPart(MeshBuilder().apply {
             addQuad(-11f, 7.2f, -40f, 11f, 7.2f, -40f, 11f, 7.2f, 8f, -11f, 7.2f, 8f, 0f, -1f, 0f, 6f, 12f)
         }.build(), matCeiling))
 
-        // Outer bunker walls
+        // Outer warehouse walls (corrugated upper, concrete block lower, hazard stripe band)
         val wallBuilder = MeshBuilder().apply {
-            // Far downrange backstop wall
-            addQuad(-11f, 0f, -40f, 11f, 0f, -40f, 11f, 7.2f, -40f, -11f, 7.2f, -40f, 0f, 0f, 1f, 5f, 1f)
-            // Rear wall behind player
-            addQuad(11f, 0f, 8f, -11f, 0f, 8f, -11f, 7.2f, 8f, 11f, 7.2f, 8f, 0f, 0f, -1f, 5f, 1f)
-            // Left wall
-            addQuad(-11f, 0f, 8f, -11f, 0f, -40f, -11f, 7.2f, -40f, -11f, 7.2f, 8f, 1f, 0f, 0f, 10f, 1f)
-            // Right wall
-            addQuad(11f, 0f, -40f, 11f, 0f, 8f, 11f, 7.2f, 8f, 11f, 7.2f, -40f, -1f, 0f, 0f, 10f, 1f)
+            addQuad(-11f, 0f, -40f, 11f, 0f, -40f, 11f, 7.2f, -40f, -11f, 7.2f, -40f, 0f, 0f, 1f, 4f, 1f)
+            addQuad(11f, 0f, 8f, -11f, 0f, 8f, -11f, 7.2f, 8f, 11f, 7.2f, 8f, 0f, 0f, -1f, 4f, 1f)
+            addQuad(-11f, 0f, 8f, -11f, 0f, -40f, -11f, 7.2f, -40f, -11f, 7.2f, 8f, 1f, 0f, 0f, 8f, 1f)
+            addQuad(11f, 0f, -40f, 11f, 0f, 8f, 11f, 7.2f, 8f, 11f, 7.2f, -40f, -1f, 0f, 0f, 8f, 1f)
         }
         staticParts.add(MeshPart(wallBuilder.build(), matWall))
 
@@ -62,88 +61,118 @@ class EnvironmentScene(tex: ProceduralTextures) {
         colliders.add(AABB(-11.5f, 0f, -40f, -10.9f, 7.2f, 8f))
         colliders.add(AABB(10.9f, 0f, -40f, 11.5f, 7.2f, 8f))
 
-        // Steel structural I-beams along ceiling & side columns
+        // Steel structural roof trusses, longitudinal purlins, side columns, and skylight bays
         val beamBuilder = MeshBuilder()
         val pillarBuilder = MeshBuilder()
         val zs = floatArrayOf(2f, -6f, -14f, -22f, -30f, -37f)
         for (z in zs) {
-            beamBuilder.addBox(0f, 6.9f, z, 22f, 0.55f, 0.45f)
-            beamBuilder.addBox(-10.7f, 3.6f, z, 0.6f, 7.2f, 0.55f)
-            beamBuilder.addBox(10.7f, 3.6f, z, 0.6f, 7.2f, 0.55f)
-            lightFixtures.add(floatArrayOf(-4.2f, 6.6f, z - 2.0f, 3.2f, 0.34f))
-            lightFixtures.add(floatArrayOf(4.2f, 6.6f, z - 2.0f, 3.2f, 0.34f))
+            beamBuilder.addBox(0f, 6.82f, z, 22f, 0.56f, 0.42f)
+            beamBuilder.addBox(0f, 6.50f, z, 22f, 0.14f, 0.62f)
+            beamBuilder.addBox(-10.68f, 3.6f, z, 0.64f, 7.2f, 0.58f)
+            beamBuilder.addBox(10.68f, 3.6f, z, 0.64f, 7.2f, 0.58f)
+            lightFixtures.add(floatArrayOf(-4.4f, 7.06f, z - 4f, 3.8f, 2.2f))
+            lightFixtures.add(floatArrayOf(4.4f, 7.06f, z - 4f, 3.8f, 2.2f))
         }
-        // Tactical cover concrete pillars inside range for spy peek-shooting
+        for (px in floatArrayOf(-7.5f, -1.8f, 1.8f, 7.5f)) {
+            beamBuilder.addBox(px, 6.96f, -16f, 0.24f, 0.30f, 48f)
+        }
+
+        // Warehouse structural columns (with concrete hazard band & steel base plinths)
         val coverPillars = listOf(
-            floatArrayOf(-5.6f, -12.5f, 1.3f, 7.2f, 1.3f),
-            floatArrayOf(5.6f, -12.5f, 1.3f, 7.2f, 1.3f),
-            floatArrayOf(-6.8f, -25.0f, 1.4f, 7.2f, 1.4f),
-            floatArrayOf(6.8f, -25.0f, 1.4f, 7.2f, 1.4f),
-            floatArrayOf(0f, -22.5f, 1.5f, 2.2f, 0.9f) // low center bunker jersey barrier
+            floatArrayOf(-5.6f, -12.5f, 1.25f, 7.2f, 1.25f),
+            floatArrayOf(5.6f, -12.5f, 1.25f, 7.2f, 1.25f),
+            floatArrayOf(-6.8f, -25.0f, 1.35f, 7.2f, 1.35f),
+            floatArrayOf(6.8f, -25.0f, 1.35f, 7.2f, 1.35f),
+            floatArrayOf(0f, -22.5f, 1.5f, 2.2f, 0.85f)
         )
         for (p in coverPillars) {
             val px = p[0]; val pz = p[1]; val sx = p[2]; val sy = p[3]; val sz = p[4]
             pillarBuilder.addBox(px, sy * 0.5f, pz, sx, sy, sz)
+            beamBuilder.addBox(px, 0.16f, pz, sx + 0.14f, 0.32f, sz + 0.14f)
             colliders.add(AABB(px - sx * 0.5f, 0f, pz - sz * 0.5f, px + sx * 0.5f, sy, pz + sz * 0.5f))
         }
         staticParts.add(MeshPart(beamBuilder.build(), matBeam))
         staticParts.add(MeshPart(pillarBuilder.build(), matPillar))
 
-        // Corrugated steel ballistic crates (tactical cover props!)
+        // Ballistic ribbed steel crates (including tall left foreground cover crate!)
         val crateBuilder = MeshBuilder()
         val crates = listOf(
-            floatArrayOf(-3.2f, -6.5f, 1.2f, 1.05f, 1.2f),
-            floatArrayOf(3.8f, -8.5f, 1.5f, 1.15f, 1.1f),
-            floatArrayOf(3.4f, -8.5f, 0.85f, 0.85f, 0.85f, 1.15f), // stacked top crate
-            floatArrayOf(-4.2f, -19.2f, 1.4f, 1.15f, 1.4f),
-            floatArrayOf(4.2f, -18.5f, 1.4f, 1.15f, 1.3f),
-            floatArrayOf(-1.8f, -31.5f, 1.6f, 1.1f, 1.1f),
-            floatArrayOf(2.4f, -32.0f, 1.6f, 1.1f, 1.1f)
+            floatArrayOf(-3.4f, -4.8f, 1.65f, 1.55f, 1.45f, 0f),
+            floatArrayOf(-4.2f, -19.2f, 1.4f, 1.18f, 1.4f, 0f),
+            floatArrayOf(4.2f, -18.5f, 1.4f, 1.18f, 1.3f, 0f),
+            floatArrayOf(-1.8f, -31.5f, 1.6f, 1.12f, 1.1f, 0f),
+            floatArrayOf(2.4f, -32.0f, 1.6f, 1.12f, 1.1f, 0f)
         )
         for (c in crates) {
-            val cx = c[0]; val cz = c[1]; val sx = c[2]; val sy = c[3]; val sz = c[4]
-            val yBase = if (c.size > 5) c[5] else 0f
+            val cx = c[0]; val cz = c[1]; val sx = c[2]; val sy = c[3]; val sz = c[4]; val yBase = c[5]
             crateBuilder.addBox(cx, yBase + sy * 0.5f, cz, sx, sy, sz)
             colliders.add(AABB(cx - sx * 0.5f, yBase, cz - sz * 0.5f, cx + sx * 0.5f, yBase + sy, cz + sz * 0.5f))
         }
         staticParts.add(MeshPart(crateBuilder.build(), matCrate))
 
-        // Glowing tactical range distance strips & green exit sign at far wall
+        // Stacked dark steel pallet plates with yellow concentric target rings (right foreground)
+        val palletBuilder = MeshBuilder()
+        for (layer in 0 until 4) {
+            val h = 0.24f
+            val y = h * 0.5f + layer * (h + 0.015f)
+            val ox = if (layer % 2 == 0) 0f else 0.06f
+            palletBuilder.addBox(3.65f + ox, y, -4.2f, 1.85f, h, 1.35f)
+        }
+        colliders.add(AABB(2.67f, 0f, -4.92f, 4.63f, 1.02f, -3.48f))
+        staticParts.add(MeshPart(palletBuilder.build(), matPallet))
+
+        // Showcase tan Altyn ballistic visor helmet prop resting on the right pallet stack
+        staticParts.add(MeshPart(MeshBuilder().apply {
+            addSphere(3.55f, 1.50f, -4.20f, 0.50f, 0.50f, 0.52f, rings = 14, sectors = 18)
+            // Front ballistic visor shield facing left (-X)
+            addBox(3.10f, 1.48f, -4.20f, 0.14f, 0.24f, 0.62f)
+        }.build(), matHelmet))
+
+        // Subtle recessed dark eye-slit inside the right pallet Altyn helmet visor
+        staticParts.add(MeshPart(MeshBuilder().apply {
+            addBox(3.02f, 1.48f, -4.20f, 0.04f, 0.10f, 0.48f)
+        }.build(), MaterialDef(0.10f, 0.11f, 0.13f, metallic = 0.72f, roughness = 0.30f)))
+
+        // Exit sign on far downrange wall
         staticParts.add(MeshPart(MeshBuilder().apply {
             addBox(0f, 5.4f, -39.88f, 2.2f, 0.52f, 0.14f)
         }.build(), matExit))
 
+        // Matte yellow painted warehouse safety & firing-lane floor lines
         staticParts.add(MeshPart(MeshBuilder().apply {
-            // Subtle amber distance lines on wet concrete floor (10M / 20M / 30M)
-            addBox(0f, 0.01f, -8f, 18f, 0.015f, 0.08f)
-            addBox(0f, 0.01f, -18f, 18f, 0.015f, 0.08f)
-            addBox(0f, 0.01f, -28f, 18f, 0.015f, 0.08f)
-            // Shooting booth edge rails behind spawn
-            addBox(-8.5f, 0.02f, -3f, 0.12f, 0.02f, 10f)
-            addBox(8.5f, 0.02f, -3f, 0.12f, 0.02f, 10f)
-        }.build(), matAmberStrip))
+            addBox(0f, 0.008f, -8f, 18.5f, 0.012f, 0.10f)
+            addBox(0f, 0.008f, -18f, 18.5f, 0.012f, 0.10f)
+            addBox(0f, 0.008f, -28f, 18.5f, 0.012f, 0.10f)
+            addBox(-2.2f, 0.008f, -14f, 0.10f, 0.012f, 36f)
+            addBox(2.2f, 0.008f, -14f, 0.10f, 0.012f, 36f)
+            addBox(-7.8f, 0.008f, -14f, 0.10f, 0.012f, 36f)
+            addBox(7.8f, 0.008f, -14f, 0.10f, 0.012f, 36f)
+        }.build(), matLaneYellow))
 
-        // Shared dynamic target meshes
+        // Shared dynamic target meshes (kevlar torso + tan Altyn visor helmet + dark recessed slit)
         targetTorsoMesh = MeshPart(
             MeshBuilder().apply {
-                // Armored torso plate
                 addBox(0f, 1.12f, 0f, 0.56f, 0.72f, 0.22f)
-                // Tactical shoulder pads
                 addBox(-0.34f, 1.32f, 0f, 0.16f, 0.24f, 0.20f)
                 addBox(0.34f, 1.32f, 0f, 0.16f, 0.24f, 0.20f)
-                // Tactical lower pelvis
                 addBox(0f, 0.66f, 0f, 0.42f, 0.22f, 0.18f)
             }.build(),
-            MaterialDef(0.95f, 0.95f, 0.98f, metallic = 0.28f, roughness = 0.54f, textureId = tex.targetKevlar, bumpStrength = 0.35f)
+            MaterialDef(0.95f, 0.96f, 0.98f, metallic = 0.28f, roughness = 0.56f, textureId = tex.targetKevlar, bumpStrength = 0.36f)
         )
 
         targetHeadMesh = MeshPart(
             MeshBuilder().apply {
-                addSphere(0f, 1.66f, 0f, 0.165f, 0.19f, 0.17f, rings = 10, sectors = 12)
-                // Glowing amber-red spy tactical visor!
-                addBox(0f, 1.67f, 0.14f, 0.24f, 0.085f, 0.06f)
+                addSphere(0f, 1.67f, 0f, 0.195f, 0.205f, 0.205f, rings = 12, sectors = 16)
+                addBox(0f, 1.66f, 0.185f, 0.29f, 0.115f, 0.075f)
             }.build(),
-            MaterialDef(0.24f, 0.26f, 0.30f, metallic = 0.65f, roughness = 0.35f, emissive = 1.25f, emissiveR = 1.0f, emissiveG = 0.42f, emissiveB = 0.10f)
+            matHelmet
+        )
+
+        targetVisorSlitMesh = MeshPart(
+            MeshBuilder().apply {
+                addBox(0f, 1.66f, 0.220f, 0.23f, 0.048f, 0.016f)
+            }.build(),
+            MaterialDef(0.10f, 0.11f, 0.13f, metallic = 0.78f, roughness = 0.22f, emissive = 0.22f, emissiveR = 1.0f, emissiveG = 0.45f, emissiveB = 0.12f)
         )
 
         targetStandMesh = MeshPart(
@@ -174,10 +203,9 @@ class EnvironmentScene(tex: ProceduralTextures) {
             MeshBuilder().apply {
                 addCylinderY(0f, 0f, 1.12f, 0f, 0.36f, 0.36f, segments = 20)
             }.build(),
-            MaterialDef(0.95f, 0.92f, 0.92f, metallic = 0.55f, roughness = 0.42f, textureId = tex.hazardDrum, bumpStrength = 0.35f)
+            MaterialDef(0.96f, 0.94f, 0.94f, metallic = 0.48f, roughness = 0.46f, textureId = tex.hazardDrum, bumpStrength = 0.38f)
         )
 
-        // Brass 5.56/9mm spinning shell casing
         casingMesh = MeshPart(
             MeshBuilder().apply {
                 addCylinderZ(0f, 0f, -0.018f, 0.018f, 0.0046f, 0.0052f, segments = 8)
@@ -201,6 +229,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
         staticParts.forEach { it.release() }
         targetTorsoMesh.release()
         targetHeadMesh.release()
+        targetVisorSlitMesh.release()
         targetStandMesh.release()
         gongMesh.release()
         gongFrameMesh.release()

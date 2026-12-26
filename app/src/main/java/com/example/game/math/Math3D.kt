@@ -45,6 +45,63 @@ object Math3D {
     }
 
     /**
+     * Smooth critically/under-damped spring integration (zero-allocation).
+     * Writes updated position to state[0] and velocity to state[1].
+     */
+    fun springStep(state: FloatArray, target: Float, stiffness: Float, damping: Float, dt: Float) {
+        val force = (target - state[0]) * stiffness - state[1] * damping
+        state[1] += force * dt
+        state[0] += state[1] * dt
+    }
+
+    /**
+     * Smooth Catmull-Rom spline sampler over flat 7-float keyframes: [t, x, y, z, rx, ry, rz].
+     * Eliminates robotic hard stops and teleports between animation stages.
+     */
+    fun samplePose7(keys: FloatArray, t: Float, out: FloatArray) {
+        val count = keys.size / 7
+        if (count == 0) return
+        if (t <= keys[0]) {
+            for (i in 0 until 6) out[i] = keys[1 + i]
+            return
+        }
+        val lastBase = (count - 1) * 7
+        if (t >= keys[lastBase]) {
+            for (i in 0 until 6) out[i] = keys[lastBase + 1 + i]
+            return
+        }
+        var seg = 0
+        for (i in 0 until count - 1) {
+            if (t >= keys[i * 7] && t <= keys[(i + 1) * 7]) {
+                seg = i
+                break
+            }
+        }
+        val i0 = max(0, seg - 1) * 7
+        val i1 = seg * 7
+        val i2 = (seg + 1) * 7
+        val i3 = min(count - 1, seg + 2) * 7
+        val t1 = keys[i1]
+        val t2 = keys[i2]
+        val u = if (t2 - t1 > 1e-5f) clamp((t - t1) / (t2 - t1), 0f, 1f) else 0f
+        val u2 = u * u
+        val u3 = u2 * u
+
+        for (c in 0 until 6) {
+            val p0 = keys[i0 + 1 + c]
+            val p1 = keys[i1 + 1 + c]
+            val p2 = keys[i2 + 1 + c]
+            val p3 = keys[i3 + 1 + c]
+            out[c] = 0.5f * (
+                (2f * p1) +
+                    (-p0 + p2) * u +
+                    (2f * p0 - 5f * p1 + 4f * p2 - p3) * u2 +
+                    (-p0 + 3f * p1 - 3f * p2 + p3) * u3
+                )
+        }
+    }
+
+    /**
      * Allocation-free ray-AABB slab intersection.
      * Returns hit distance t >= 0, or -1f if no intersection.
      * Out normal written into outNormal (length >= 3).

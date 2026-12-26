@@ -25,8 +25,8 @@ enum class WeaponType(
         fireInterval = 0.082f, // ~730 RPM crisp tactical cadence
         damage = 38f,
         headshotMultiplier = 2.6f,
-        reloadTimeTactical = 1.65f,
-        reloadTimeEmpty = 2.25f,
+        reloadTimeTactical = 1.85f,
+        reloadTimeEmpty = 2.38f,
         adsFov = 46f,
         supportsSuppressor = true
     ),
@@ -37,8 +37,8 @@ enum class WeaponType(
         fireInterval = 0.165f,
         damage = 34f,
         headshotMultiplier = 3.0f,
-        reloadTimeTactical = 1.25f,
-        reloadTimeEmpty = 1.68f,
+        reloadTimeTactical = 1.38f,
+        reloadTimeEmpty = 1.82f,
         adsFov = 54f,
         supportsSuppressor = false // integrated spy suppressor
     ),

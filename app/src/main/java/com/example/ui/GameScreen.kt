@@ -1,5 +1,8 @@
 package com.example.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,15 +41,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Adjust
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.SlowMotionVideo
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +84,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -104,13 +109,35 @@ import com.example.ui.theme.TungstenWhite
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+private val HudGlassBg = Color(0x9C12161C)
+private val HudGlassBorder = Color(0x52C8D4E0)
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun GameScreen() {
     val context = LocalContext.current
+    val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val engine = remember { GameEngine(context) }
     var surfaceView by remember { mutableStateOf<TacticalSurfaceView?>(null) }
+    var isFullscreen by remember { mutableStateOf(true) }
     val hud by engine.hudState.collectAsStateWithLifecycle()
+
+    val toggleFullscreen: () -> Unit = {
+        val next = !isFullscreen
+        isFullscreen = next
+        context.findActivity()?.window?.let { win ->
+            val ctrl = WindowCompat.getInsetsController(win, view)
+            ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (next) ctrl.hide(WindowInsetsCompat.Type.systemBars())
+            else ctrl.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 
     val exportHtmlLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/html")
@@ -163,12 +190,12 @@ fun GameScreen() {
             modifier = Modifier.fillMaxSize()
         )
 
-        // Cinematic spy vignette: darker edges when aiming down sights, cool cyan in Agent Focus!
+        // Subtle daylight vignette (deeper during ADS / cyan tint in Agent Focus)
         val vignetteAlpha = when {
-            hud.isFocusActive -> 0.72f
-            else -> 0.36f + hud.adsBlend * 0.44f
+            hud.isFocusActive -> 0.56f
+            else -> 0.16f + hud.adsBlend * 0.44f
         }
-        val vignetteRadius = if (hud.isFocusActive) 1050f else (1200f - hud.adsBlend * 320f)
+        val vignetteRadius = if (hud.isFocusActive) 1050f else (1300f - hud.adsBlend * 380f)
         val vignetteEdgeColor = if (hud.isFocusActive) Color(0xFF0A1D29) else Color.Black
         Box(
             modifier = Modifier
@@ -186,13 +213,15 @@ fun GameScreen() {
             GameplayHud(
                 hud = hud,
                 engine = engine,
+                isFullscreen = isFullscreen,
+                onToggleFullscreen = toggleFullscreen,
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
             )
         }
 
-        // Title Overlay over live orbiting M4A1 bunker showcase
+        // Title Overlay over live sunlit warehouse showcase
         AnimatedVisibility(
             visible = hud.phase == GamePhase.TITLE,
             enter = fadeIn(),
@@ -201,6 +230,8 @@ fun GameScreen() {
         ) {
             TitleOverlay(
                 bestScore = hud.bestScore,
+                isFullscreen = isFullscreen,
+                onToggleFullscreen = toggleFullscreen,
                 onDeploy = { engine.startGame() },
                 onExportHtml = { exportHtmlLauncher.launch("Black_Site_3D_M4.html") }
             )
@@ -225,15 +256,21 @@ fun GameScreen() {
 }
 
 @Composable
-private fun TitleOverlay(bestScore: Int, onDeploy: () -> Unit, onExportHtml: () -> Unit) {
+private fun TitleOverlay(
+    bestScore: Int,
+    isFullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onDeploy: () -> Unit,
+    onExportHtml: () -> Unit
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(
-                        ObsidianBg.copy(alpha = 0.88f),
-                        ObsidianBg.copy(alpha = 0.36f),
+                        ObsidianBg.copy(alpha = 0.78f),
+                        ObsidianBg.copy(alpha = 0.28f),
                         Color.Transparent
                     )
                 )
@@ -247,7 +284,6 @@ private fun TitleOverlay(bestScore: Int, onDeploy: () -> Unit, onExportHtml: () 
                 .widthIn(max = 420.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Subtle amber tactical bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -273,9 +309,9 @@ private fun TitleOverlay(bestScore: Int, onDeploy: () -> Unit, onExportHtml: () 
 
             if (bestScore > 0) {
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = BunkerSurface.copy(alpha = 0.82f),
-                    modifier = Modifier.border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
+                    shape = RoundedCornerShape(6.dp),
+                    color = HudGlassBg,
+                    modifier = Modifier.border(1.dp, HudGlassBorder, RoundedCornerShape(6.dp))
                 ) {
                     Text(
                         text = "${stringResource(R.string.label_best)}  $bestScore",
@@ -288,16 +324,19 @@ private fun TitleOverlay(bestScore: Int, onDeploy: () -> Unit, onExportHtml: () 
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Button(
                     onClick = onDeploy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AmberGold,
                         contentColor = ObsidianBg
                     ),
-                    shape = RoundedCornerShape(4.dp),
+                    shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
-                        .height(54.dp)
+                        .height(52.dp)
                         .widthIn(min = 165.dp)
                         .testTag("play_button")
                 ) {
@@ -311,14 +350,14 @@ private fun TitleOverlay(bestScore: Int, onDeploy: () -> Unit, onExportHtml: () 
 
                 OutlinedButton(
                     onClick = onExportHtml,
-                    shape = RoundedCornerShape(4.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SteelBorder),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, HudGlassBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = BunkerSurface.copy(alpha = 0.85f),
+                        containerColor = HudGlassBg,
                         contentColor = TungstenWhite
                     ),
                     modifier = Modifier
-                        .height(54.dp)
+                        .height(52.dp)
                         .testTag("export_html_button")
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = null, tint = AmberGold, modifier = Modifier.size(18.dp))
@@ -326,6 +365,22 @@ private fun TitleOverlay(bestScore: Int, onDeploy: () -> Unit, onExportHtml: () 
                     Text(
                         text = stringResource(R.string.action_export_html),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onToggleFullscreen,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .background(HudGlassBg, RoundedCornerShape(6.dp))
+                        .border(1.dp, HudGlassBorder, RoundedCornerShape(6.dp))
+                        .testTag("title_fullscreen_button")
+                ) {
+                    Icon(
+                        imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        contentDescription = stringResource(R.string.cd_fullscreen),
+                        tint = TungstenWhite,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -337,10 +392,12 @@ private fun TitleOverlay(bestScore: Int, onDeploy: () -> Unit, onExportHtml: () 
 private fun GameplayHud(
     hud: HudSnapshot,
     engine: GameEngine,
+    isFullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-        // Dynamic tactical crosshair + hitmarker centered on screen
+    Box(modifier = modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        // Dynamic haloed white crosshair + amber dot
         CrosshairOverlay(
             spread = hud.crosshairSpread,
             hitMarkerAlpha = hud.hitMarkerAlpha,
@@ -358,13 +415,13 @@ private fun GameplayHud(
                 color = if (hud.killFeedText.startsWith("CRITICAL") || hud.killFeedText.startsWith("DETONATION")) AmberGold else TungstenWhite,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .offset(y = (-64).dp)
-                    .background(ObsidianBg.copy(alpha = 0.55f * hud.killFeedAlpha), RoundedCornerShape(4.dp))
+                    .offset(y = (-68).dp)
+                    .background(HudGlassBg.copy(alpha = 0.85f * hud.killFeedAlpha), RoundedCornerShape(6.dp))
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             )
         }
 
-        // Top minimal telemetry strip
+        // Top glass telemetry bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -384,77 +441,97 @@ private fun GameplayHud(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = ObsidianBg.copy(alpha = 0.65f),
-                    modifier = Modifier.border(1.dp, SteelBorder.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                    shape = RoundedCornerShape(6.dp),
+                    color = HudGlassBg,
+                    modifier = Modifier.border(1.dp, HudGlassBorder, RoundedCornerShape(6.dp))
                 ) {
-                    Text(
-                        text = "${hud.fps} ${stringResource(R.string.label_fps)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (hud.fps >= 45) LaserGreen else AmberGold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = hud.fps.toString(),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = if (hud.fps >= 45) LaserGreen else AmberGold
+                        )
+                        Text(
+                            text = stringResource(R.string.label_fps),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = TungstenWhite.copy(alpha = 0.72f)
+                        )
+                    }
+                }
+                HudCircleIconButton(
+                    onClick = onToggleFullscreen,
+                    contentDescription = stringResource(R.string.cd_fullscreen),
+                    testTag = "fullscreen_button"
+                ) {
+                    Icon(
+                        imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        contentDescription = null,
+                        tint = TungstenWhite,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
-                IconButton(
+                HudCircleIconButton(
                     onClick = { engine.toggleMute() },
-                    modifier = Modifier
-                        .background(ObsidianBg.copy(alpha = 0.6f), CircleShape)
-                        .border(1.dp, SteelBorder, CircleShape)
-                        .testTag("mute_button")
+                    contentDescription = stringResource(R.string.cd_mute),
+                    testTag = "mute_button"
                 ) {
                     Icon(
                         imageVector = if (hud.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = stringResource(R.string.cd_mute),
+                        contentDescription = null,
                         tint = if (hud.isMuted) SteelMuted else TungstenWhite,
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                IconButton(
+                HudCircleIconButton(
                     onClick = { engine.togglePause() },
-                    modifier = Modifier
-                        .background(ObsidianBg.copy(alpha = 0.6f), CircleShape)
-                        .border(1.dp, SteelBorder, CircleShape)
-                        .testTag("pause_button")
+                    contentDescription = stringResource(R.string.cd_pause),
+                    testTag = "pause_button"
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Pause,
-                        contentDescription = stringResource(R.string.cd_pause),
+                        contentDescription = null,
                         tint = TungstenWhite,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
         }
 
-        // Left Virtual Movement Joystick
+        // Left Virtual Movement Joystick (amber-gold glowing thumb knob)
         VirtualJoystick(
             onMove = { x, y -> engine.setMoveInput(x, y) },
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 8.dp, bottom = 54.dp)
+                .padding(start = 6.dp, bottom = 58.dp)
         )
 
-        // Right Tactical Fire / ADS / Reload / Crouch Cluster
+        // Right Action Cluster matching reference layout (CR, RLD, ADS, amber-ringed FIRE)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 6.dp, bottom = 54.dp)
-                .size(width = 178.dp, height = 166.dp)
+                .padding(end = 2.dp, bottom = 54.dp)
+                .size(width = 198.dp, height = 172.dp)
         ) {
-            // Primary FIRE Trigger Button (supports hold for full-auto!)
+            // Primary FIRE trigger button (hold for full-auto!)
             val fireBorder = if (hud.weapon == WeaponType.M4A1 && !hud.m4Suppressed) AmberGold else LaserGreen
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(78.dp)
+                    .size(84.dp)
                     .clip(CircleShape)
-                    .background(ObsidianBg.copy(alpha = 0.72f))
-                    .border(2.5.dp, fireBorder.copy(alpha = 0.9f), CircleShape)
+                    .background(HudGlassBg)
+                    .border(2.5.dp, fireBorder, CircleShape)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -465,39 +542,42 @@ private fun GameplayHud(
                     }
                     .testTag("fire_button")
             ) {
-                Icon(
-                    imageVector = Icons.Filled.CenterFocusStrong,
-                    contentDescription = stringResource(R.string.cd_fire),
-                    tint = fireBorder,
-                    modifier = Modifier.size(34.dp)
+                Text(
+                    text = "FIRE",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp,
+                    letterSpacing = 1.sp,
+                    color = fireBorder
                 )
             }
 
-            // ADS Scope Toggle Button
+            // ADS button (far right above FIRE)
             TacticalRoundButton(
                 active = hud.isAds,
                 onClick = { engine.toggleAds() },
                 contentDescription = stringResource(R.string.cd_ads),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 8.dp)
+                    .padding(top = 18.dp, end = 2.dp)
                     .testTag("ads_button")
             ) {
-                Icon(
-                    Icons.Filled.Adjust,
-                    contentDescription = null,
-                    tint = if (hud.isAds) ObsidianBg else TungstenWhite,
-                    modifier = Modifier.size(24.dp)
+                Text(
+                    text = "ADS",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = if (hud.isAds) ObsidianBg else TungstenWhite
                 )
             }
 
-            // RELOAD Button with live circular reload progress ring!
+            // RLD button (left of FIRE with circular reload ring)
             val lowAmmo = hud.weapon != WeaponType.KARAMBIT && hud.ammoInMag <= (hud.maxMag * 0.25f)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(bottom = 14.dp)
+                    .padding(start = 32.dp, bottom = 8.dp)
             ) {
                 TacticalRoundButton(
                     active = false,
@@ -506,43 +586,46 @@ private fun GameplayHud(
                     contentDescription = stringResource(R.string.cd_reload),
                     modifier = Modifier.testTag("reload_button")
                 ) {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        contentDescription = null,
-                        tint = if (lowAmmo) AmberGold else TungstenWhite,
-                        modifier = Modifier.size(22.dp)
+                    Text(
+                        text = "RLD",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = if (lowAmmo) AmberGold else TungstenWhite
                     )
                 }
                 if (hud.isReloading) {
                     CircularProgressIndicator(
                         progress = { hud.reloadProgress },
-                        modifier = Modifier.size(54.dp),
+                        modifier = Modifier.size(56.dp),
                         color = AmberGold,
                         strokeWidth = 3.dp,
-                        trackColor = SteelBorder
+                        trackColor = HudGlassBorder
                     )
                 }
             }
 
-            // CROUCH Button
+            // CR button (mid-left-upper above RLD)
             TacticalRoundButton(
                 active = hud.isCrouching,
                 onClick = { engine.toggleCrouch() },
                 contentDescription = stringResource(R.string.cd_crouch),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 18.dp, top = 20.dp)
+                    .padding(start = 16.dp, top = 4.dp)
                     .testTag("crouch_button")
             ) {
                 Text(
                     text = "CR",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
                     color = if (hud.isCrouching) ObsidianBg else TungstenWhite
                 )
             }
         }
 
-        // Bottom Weapon Arsenal + Spy Actions + Ammo Bar
+        // Bottom bar: Weapon pills | Tactical actions | Clean ammo counter
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -550,9 +633,9 @@ private fun GameplayHud(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Quick weapon switch chips (triggers rich switching animations!)
+            // Left: weapon selector pills
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 WeaponPill("M4A1", hud.weapon == WeaponType.M4A1, "weapon_m4_button") {
@@ -566,9 +649,9 @@ private fun GameplayHud(
                 }
             }
 
-            // Center: Suppressor toggle, Fire mode, Inspect, Agent Focus slow-mo!
+            // Center: AUTO | SUPP | INSP | FOCUS
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (hud.weapon == WeaponType.M4A1) {
@@ -579,84 +662,69 @@ private fun GameplayHud(
                         onClick = { engine.cycleFireMode() }
                     )
                     CompactActionChip(
-                        text = if (hud.m4Suppressed) "SUPP ON" else "SUPP",
+                        text = stringResource(R.string.label_supp),
                         active = hud.m4Suppressed,
                         activeColor = LaserGreen,
                         testTag = "suppressor_button",
                         onClick = { engine.toggleSuppressor() }
                     )
                 }
-                IconButton(
-                    onClick = { engine.triggerInspect() },
-                    modifier = Modifier
-                        .background(ObsidianBg.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
-                        .border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
-                        .testTag("inspect_button")
-                ) {
-                    Icon(
-                        Icons.Filled.Visibility,
-                        contentDescription = stringResource(R.string.cd_inspect),
-                        tint = TungstenWhite,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                // Agent Focus (Slow-Mo Bullet Time) with live energy bar
+                CompactActionChip(
+                    text = stringResource(R.string.label_insp),
+                    active = false,
+                    testTag = "inspect_button",
+                    onClick = { engine.triggerInspect() }
+                )
+                // Agent Focus pill with amber bottom energy bar
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = if (hud.isFocusActive) AmberGold else ObsidianBg.copy(alpha = 0.68f),
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (hud.isFocusActive) AmberGold.copy(alpha = 0.28f) else HudGlassBg,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .height(36.dp)
-                        .border(1.dp, if (hud.isFocusActive) AmberGold else SteelBorder, RoundedCornerShape(4.dp))
-                        .clickable { engine.toggleFocus() }
+                        .height(38.dp)
+                        .border(1.dp, if (hud.isFocusActive) AmberGold else HudGlassBorder, RoundedCornerShape(6.dp))
+                        .clickable(onClickLabel = stringResource(R.string.cd_focus)) { engine.toggleFocus() }
                         .testTag("focus_button")
                 ) {
                     Column(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 10.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(
-                                Icons.Filled.SlowMotionVideo,
-                                contentDescription = stringResource(R.string.cd_focus),
-                                tint = if (hud.isFocusActive) ObsidianBg else AmberGold,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.label_focus),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = if (hud.isFocusActive) ObsidianBg else TungstenWhite
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.label_focus),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                            color = if (hud.isFocusActive) AmberGold else TungstenWhite
+                        )
                         Box(
                             modifier = Modifier
-                                .padding(top = 2.dp)
-                                .width(46.dp)
+                                .padding(top = 3.dp)
+                                .width(50.dp)
                                 .height(3.dp)
-                                .background(if (hud.isFocusActive) ObsidianBg.copy(alpha = 0.3f) else SteelBorder)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color.White.copy(alpha = 0.24f))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .fillMaxWidth(hud.focusEnergy.coerceIn(0f, 1f))
-                                    .background(if (hud.isFocusActive) ObsidianBg else AmberGold)
+                                    .background(AmberGold)
                             )
                         }
                     }
                 }
             }
 
-            // Right: Crisp Monospace Ammo Counter
+            // Right: clean glass ammo readout
             Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = ObsidianBg.copy(alpha = 0.72f),
-                modifier = Modifier.border(1.dp, SteelBorder, RoundedCornerShape(4.dp))
+                shape = RoundedCornerShape(6.dp),
+                color = HudGlassBg,
+                modifier = Modifier.border(1.dp, HudGlassBorder.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
             ) {
                 Row(
                     verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                 ) {
                     if (hud.weapon == WeaponType.KARAMBIT) {
                         Text(
@@ -666,16 +734,16 @@ private fun GameplayHud(
                         )
                     } else {
                         Text(
-                            text = if (hud.isReloading) "RLD" else hud.ammoInMag.toString().padStart(2, '0'),
+                            text = if (hud.isReloading) "RLD" else hud.ammoInMag.toString(),
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 24.sp,
                             color = if (hud.ammoInMag <= 5 && !hud.isReloading) ThreatCrimson else TungstenWhite
                         )
                         Text(
                             text = "/ ${hud.ammoReserve}",
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = SteelMuted,
                             modifier = Modifier.padding(bottom = 3.dp)
                         )
@@ -687,19 +755,50 @@ private fun GameplayHud(
 }
 
 @Composable
+private fun HudCircleIconButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    testTag: String,
+    content: @Composable () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .background(HudGlassBg, CircleShape)
+            .border(1.dp, HudGlassBorder, CircleShape)
+            .testTag(testTag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
+@Composable
 private fun TelemetryChip(label: String, value: String, accent: Color = TungstenWhite) {
     Surface(
-        shape = RoundedCornerShape(4.dp),
-        color = ObsidianBg.copy(alpha = 0.65f),
-        modifier = Modifier.border(1.dp, SteelBorder.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+        shape = RoundedCornerShape(6.dp),
+        color = HudGlassBg,
+        modifier = Modifier.border(1.dp, HudGlassBorder, RoundedCornerShape(6.dp))
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = SteelMuted)
-            Text(text = value, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = accent)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = TungstenWhite.copy(alpha = 0.72f)
+            )
+            Text(
+                text = value,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = accent
+            )
         }
     }
 }
@@ -707,19 +806,19 @@ private fun TelemetryChip(label: String, value: String, accent: Color = Tungsten
 @Composable
 private fun WeaponPill(label: String, selected: Boolean, testTag: String, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(4.dp),
-        color = if (selected) AmberGold else ObsidianBg.copy(alpha = 0.68f),
+        shape = RoundedCornerShape(6.dp),
+        color = if (selected) AmberGold else HudGlassBg,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .height(34.dp)
-            .border(1.dp, if (selected) AmberGold else SteelBorder, RoundedCornerShape(4.dp))
+            .height(38.dp)
+            .border(1.dp, if (selected) AmberGold else HudGlassBorder, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
                 color = if (selected) ObsidianBg else TungstenWhite
             )
         }
@@ -735,20 +834,20 @@ private fun CompactActionChip(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(4.dp),
-        color = if (active) activeColor else ObsidianBg.copy(alpha = 0.68f),
+        shape = RoundedCornerShape(6.dp),
+        color = if (active) activeColor.copy(alpha = 0.24f) else HudGlassBg,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .height(34.dp)
-            .border(1.dp, if (active) activeColor else SteelBorder, RoundedCornerShape(4.dp))
+            .height(38.dp)
+            .border(1.dp, if (active) activeColor else HudGlassBorder, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 9.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
-                color = if (active) ObsidianBg else TungstenWhite
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                color = if (active) activeColor else TungstenWhite
             )
         }
     }
@@ -763,13 +862,13 @@ private fun TacticalRoundButton(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val bg = if (active) AmberGold else ObsidianBg.copy(alpha = 0.68f)
-    val border = if (active || highlight) AmberGold else SteelBorder
+    val bg = if (active) AmberGold else HudGlassBg
+    val border = if (active || highlight) AmberGold else HudGlassBorder
     Surface(
         shape = CircleShape,
         color = bg,
         modifier = modifier
-            .size(48.dp)
+            .size(50.dp)
             .border(1.5.dp, border, CircleShape)
             .clickable(onClickLabel = contentDescription, onClick = onClick)
     ) {
@@ -794,15 +893,22 @@ private fun CrosshairOverlay(
         val color = if (isFocus) LaserGreen else TungstenWhite
         if (!hideForHolo) {
             val gap = (8.dp.toPx() + spread * 46.dp.toPx())
-            val len = 9.dp.toPx()
-            val sw = 1.8.dp.toPx()
-            drawLine(color.copy(alpha = 0.88f), Offset(cx - gap - len, cy), Offset(cx - gap, cy), sw, StrokeCap.Round)
-            drawLine(color.copy(alpha = 0.88f), Offset(cx + gap, cy), Offset(cx + gap + len, cy), sw, StrokeCap.Round)
-            drawLine(color.copy(alpha = 0.88f), Offset(cx, cy - gap - len), Offset(cx, cy - gap), sw, StrokeCap.Round)
-            drawLine(color.copy(alpha = 0.88f), Offset(cx, cy + gap), Offset(cx, cy + gap + len), sw, StrokeCap.Round)
-            drawCircle(AmberGold, radius = 1.8.dp.toPx(), center = Offset(cx, cy))
+            val len = 10.dp.toPx()
+            val sw = 2.dp.toPx()
+            val halo = Color.Black.copy(alpha = 0.65f)
+            val haloW = 4.dp.toPx()
+            // Dark shadow halo so white reticle pops against daylight walls
+            drawLine(halo, Offset(cx - gap - len, cy), Offset(cx - gap, cy), haloW, StrokeCap.Round)
+            drawLine(halo, Offset(cx + gap, cy), Offset(cx + gap + len, cy), haloW, StrokeCap.Round)
+            drawLine(halo, Offset(cx, cy - gap - len), Offset(cx, cy - gap), haloW, StrokeCap.Round)
+            drawLine(halo, Offset(cx, cy + gap), Offset(cx, cy + gap + len), haloW, StrokeCap.Round)
+
+            drawLine(color.copy(alpha = 0.94f), Offset(cx - gap - len, cy), Offset(cx - gap, cy), sw, StrokeCap.Round)
+            drawLine(color.copy(alpha = 0.94f), Offset(cx + gap, cy), Offset(cx + gap + len, cy), sw, StrokeCap.Round)
+            drawLine(color.copy(alpha = 0.94f), Offset(cx, cy - gap - len), Offset(cx, cy - gap), sw, StrokeCap.Round)
+            drawLine(color.copy(alpha = 0.94f), Offset(cx, cy + gap), Offset(cx, cy + gap + len), sw, StrokeCap.Round)
+            drawCircle(AmberGold, radius = 2.dp.toPx(), center = Offset(cx, cy))
         }
-        // Crisp diagonal hit-marker X on target impact!
         if (hitMarkerAlpha > 0.02f) {
             val hColor = (if (hitMarkerCrit) ThreatCrimson else AmberGold).copy(alpha = hitMarkerAlpha)
             val d0 = 7.dp.toPx()
@@ -828,10 +934,10 @@ private fun VirtualJoystick(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(116.dp)
+            .size(118.dp)
             .clip(CircleShape)
-            .background(ObsidianBg.copy(alpha = 0.36f))
-            .border(1.5.dp, SteelBorder.copy(alpha = 0.85f), CircleShape)
+            .background(Color(0x52181E24))
+            .border(1.5.dp, Color(0x6BDCE4EC), CircleShape)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = {},
@@ -853,7 +959,7 @@ private fun VirtualJoystick(
                             ny = (ny / dist) * outerPx
                         }
                         thumbX = nx; thumbY = ny
-                        onMove(nx / outerPx, -ny / outerPx) // forward is positive Y!
+                        onMove(nx / outerPx, -ny / outerPx)
                     }
                 )
             }
@@ -862,10 +968,10 @@ private fun VirtualJoystick(
         Box(
             modifier = Modifier
                 .offset { IntOffset(thumbX.roundToInt(), thumbY.roundToInt()) }
-                .size(44.dp)
+                .size(46.dp)
                 .clip(CircleShape)
-                .background(AmberGold.copy(alpha = 0.32f))
-                .border(2.dp, AmberGold.copy(alpha = 0.85f), CircleShape)
+                .background(AmberGold.copy(alpha = 0.44f))
+                .border(2.5.dp, AmberGold.copy(alpha = 0.96f), CircleShape)
         )
     }
 }
@@ -934,7 +1040,7 @@ private fun PauseOverlay(
                     Button(
                         onClick = onRestart,
                         colors = ButtonDefaults.buttonColors(containerColor = SteelBorder, contentColor = TungstenWhite),
-                        shape = RoundedCornerShape(4.dp),
+                        shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("restart_button")
                     ) {
                         Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -944,7 +1050,7 @@ private fun PauseOverlay(
                     Button(
                         onClick = onResume,
                         colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianBg),
-                        shape = RoundedCornerShape(4.dp),
+                        shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("resume_button")
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -955,8 +1061,8 @@ private fun PauseOverlay(
 
                 OutlinedButton(
                     onClick = onExportHtml,
-                    shape = RoundedCornerShape(4.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, SteelBorder),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, SteelBorder),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = TungstenWhite),
                     modifier = Modifier.fillMaxWidth().height(44.dp).testTag("pause_export_html_button")
                 ) {

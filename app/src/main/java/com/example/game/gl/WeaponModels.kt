@@ -25,20 +25,21 @@ class M4A1Rig(tex: ProceduralTextures) {
     val leftHand: List<MeshPart>
 
     init {
-        val matParkerized = MaterialDef(0.13f, 0.14f, 0.16f, metallic = 0.88f, roughness = 0.36f, textureId = tex.gunmetal, uvScaleX = 2.5f, uvScaleY = 2.5f, bumpStrength = 0.38f)
-        val matMachinedSteel = MaterialDef(0.24f, 0.26f, 0.29f, metallic = 0.94f, roughness = 0.26f, textureId = tex.gunmetal, uvScaleX = 3f, uvScaleY = 1.5f, bumpStrength = 0.32f)
-        val matBarrelDark = MaterialDef(0.11f, 0.12f, 0.13f, metallic = 0.92f, roughness = 0.28f, textureId = tex.gunmetal, bumpStrength = 0.25f)
-        val matPolymer = MaterialDef(0.10f, 0.105f, 0.115f, metallic = 0.06f, roughness = 0.74f, textureId = tex.polymer, uvScaleX = 2.5f, uvScaleY = 2.5f, bumpStrength = 0.42f)
-        val matCoyoteTan = MaterialDef(0.38f, 0.32f, 0.23f, metallic = 0.10f, roughness = 0.62f, textureId = tex.polymer, bumpStrength = 0.30f)
-        val matChrome = MaterialDef(0.74f, 0.77f, 0.82f, metallic = 0.98f, roughness = 0.15f, textureId = tex.gunmetal, bumpStrength = 0.18f)
+        val matParkerized = MaterialDef(0.20f, 0.21f, 0.23f, metallic = 0.84f, roughness = 0.38f, textureId = tex.gunmetal, uvScaleX = 2.5f, uvScaleY = 2.5f, bumpStrength = 0.36f)
+        val matMachinedSteel = MaterialDef(0.32f, 0.34f, 0.37f, metallic = 0.92f, roughness = 0.26f, textureId = tex.gunmetal, uvScaleX = 3f, uvScaleY = 1.5f, bumpStrength = 0.30f)
+        val matBarrelDark = MaterialDef(0.16f, 0.17f, 0.19f, metallic = 0.90f, roughness = 0.30f, textureId = tex.gunmetal, bumpStrength = 0.25f)
+        val matPolymer = MaterialDef(0.14f, 0.145f, 0.155f, metallic = 0.06f, roughness = 0.72f, textureId = tex.polymer, uvScaleX = 2.5f, uvScaleY = 2.5f, bumpStrength = 0.42f)
+        val matCoyoteTan = MaterialDef(0.46f, 0.39f, 0.28f, metallic = 0.10f, roughness = 0.62f, textureId = tex.polymer, bumpStrength = 0.30f)
+        val matEotechHood = MaterialDef(0.95f, 0.95f, 0.96f, metallic = 0.55f, roughness = 0.42f, textureId = tex.eotechHood, bumpStrength = 0.24f)
+        val matChrome = MaterialDef(0.76f, 0.79f, 0.84f, metallic = 0.96f, roughness = 0.16f, textureId = tex.gunmetal, bumpStrength = 0.18f)
         val matBrass = MaterialDef(0.86f, 0.66f, 0.22f, metallic = 0.96f, roughness = 0.20f)
-        val matGlove = MaterialDef(0.11f, 0.115f, 0.125f, metallic = 0.04f, roughness = 0.80f, textureId = tex.polymer, uvScaleX = 2f, uvScaleY = 2f, bumpStrength = 0.45f)
-        val matKnuckle = MaterialDef(0.18f, 0.19f, 0.21f, metallic = 0.22f, roughness = 0.50f, textureId = tex.polymer)
-        val matSuit = MaterialDef(0.08f, 0.095f, 0.125f, metallic = 0.04f, roughness = 0.84f, bumpStrength = 0.20f)
-        val matSkin = MaterialDef(0.66f, 0.49f, 0.40f, metallic = 0.0f, roughness = 0.68f)
-        val matWatchSteel = MaterialDef(0.68f, 0.72f, 0.77f, metallic = 0.96f, roughness = 0.18f)
-        val matLaserGreen = MaterialDef(0.1f, 0.95f, 0.4f, metallic = 0.2f, roughness = 0.2f, emissive = 2.8f, emissiveR = 0.18f, emissiveG = 1f, emissiveB = 0.42f)
-        val matTorchLens = MaterialDef(0.85f, 0.92f, 1.0f, metallic = 0.1f, roughness = 0.1f, emissive = 1.8f, emissiveR = 0.82f, emissiveG = 0.90f, emissiveB = 1.0f)
+        val matGlove = MaterialDef(0.92f, 0.90f, 0.86f, metallic = 0.02f, roughness = 0.82f, textureId = tex.gloveOlive, uvScaleX = 1.5f, uvScaleY = 1.5f, bumpStrength = 0.46f)
+        val matKnuckle = MaterialDef(0.28f, 0.27f, 0.22f, metallic = 0.12f, roughness = 0.58f, textureId = tex.polymer)
+        val matSuit = MaterialDef(0.92f, 0.92f, 0.88f, metallic = 0.02f, roughness = 0.86f, textureId = tex.camoSleeve, uvScaleX = 2f, uvScaleY = 2f, bumpStrength = 0.28f)
+        val matSkin = MaterialDef(0.68f, 0.52f, 0.42f, metallic = 0.0f, roughness = 0.68f)
+        val matWatchSteel = MaterialDef(0.70f, 0.74f, 0.78f, metallic = 0.94f, roughness = 0.20f)
+        val matLaserGreen = MaterialDef(0.1f, 0.95f, 0.4f, metallic = 0.2f, roughness = 0.2f, emissive = 2.4f, emissiveR = 0.18f, emissiveG = 1f, emissiveB = 0.42f)
+        val matTorchLens = MaterialDef(0.88f, 0.94f, 1.0f, metallic = 0.1f, roughness = 0.1f, emissive = 1.6f, emissiveR = 0.85f, emissiveG = 0.92f, emissiveB = 1.0f)
 
         // 1. Forged Upper & Lower Receiver + EOTech EXPS3 + Controls
         val receiver = MeshBuilder().apply {
@@ -56,16 +57,19 @@ class M4A1Rig(tex: ProceduralTextures) {
             addCylinderZ(0.024f, 0.016f, 0.016f, 0.050f, 0.0075f, 0.0095f, segments = 10)
             // Buffer tube castle nut & receiver endplate
             addCylinderZ(0f, 0.015f, 0.048f, 0.068f, 0.020f, 0.020f, segments = 16)
-            // EOTech EXPS3 QD mount + angled protective armor hood
+            // EOTech EXPS3 QD mount
             addBox(0f, 0.055f, -0.095f, 0.044f, 0.011f, 0.084f)
-            addBox(-0.021f, 0.079f, -0.095f, 0.0045f, 0.040f, 0.070f)
-            addBox(0.021f, 0.079f, -0.095f, 0.0045f, 0.040f, 0.070f)
-            addBox(0f, 0.099f, -0.095f, 0.047f, 0.0055f, 0.070f)
-            // Battery compartment + side windage turrets
-            addBox(0f, 0.068f, -0.144f, 0.040f, 0.028f, 0.026f)
-            addCylinderZ(0.023f, 0.064f, -0.106f, -0.090f, 0.005f, 0.005f, segments = 10)
             // Folded rear KAC backup iron sight
             addBox(0f, 0.051f, 0.016f, 0.028f, 0.010f, 0.026f)
+        }.build()
+
+        // Separate EOTech EXPS3 protective hood with yellow laser warning sticker decal
+        val eotechHoodMesh = MeshBuilder().apply {
+            addBox(-0.021f, 0.079f, -0.095f, 0.0045f, 0.040f, 0.072f)
+            addBox(0.021f, 0.079f, -0.095f, 0.0045f, 0.040f, 0.072f)
+            addBox(0f, 0.099f, -0.095f, 0.047f, 0.0055f, 0.072f)
+            addBox(0f, 0.068f, -0.144f, 0.040f, 0.028f, 0.026f)
+            addCylinderZ(0.023f, 0.064f, -0.106f, -0.090f, 0.005f, 0.005f, segments = 10)
         }.build()
 
         // 2. Machined Steel Detail Hardware (Picatinny slots, takedown pins, safety selector, bolt catch, flashlight body)
@@ -100,8 +104,12 @@ class M4A1Rig(tex: ProceduralTextures) {
             addBox(0.027f, 0.016f, -0.288f, 0.009f, 0.019f, 0.268f)
             addBox(-0.027f, 0.016f, -0.288f, 0.009f, 0.019f, 0.268f)
             addCylinderZ(0f, 0.016f, -0.168f, -0.145f, 0.030f, 0.030f, segments = 16)
-            // Low-profile folded front KAC sight post
-            addBox(0f, 0.049f, -0.410f, 0.020f, 0.010f, 0.028f)
+            // Classic A2 triangle front sight tower (lower-1/3 co-witness below EOTech reticle dot)
+            addBox(0f, 0.039f, -0.440f, 0.016f, 0.036f, 0.036f)
+            addBoxRotatedX(0f, 0.056f, -0.456f, 0.012f, 0.040f, 0.010f, -0.34f)
+            addBox(-0.009f, 0.068f, -0.440f, 0.003f, 0.018f, 0.012f)
+            addBox(0.009f, 0.068f, -0.440f, 0.003f, 0.018f, 0.012f)
+            addBox(0f, 0.066f, -0.440f, 0.003f, 0.012f, 0.003f)
         }.build()
 
         // 4. Stepped Heavy Barrel + Slotted A2 Birdcage Flash Hider + Stainless Gas Tube
@@ -158,6 +166,7 @@ class M4A1Rig(tex: ProceduralTextures) {
 
         receiverBody = listOf(
             MeshPart(receiver, matParkerized),
+            MeshPart(eotechHoodMesh, matEotechHood),
             MeshPart(steelDetails, matMachinedSteel),
             MeshPart(handguard, matParkerized),
             MeshPart(barrel, matBarrelDark),
@@ -329,8 +338,8 @@ class UspsRig(tex: ProceduralTextures) {
         val matSupp = MaterialDef(0.10f, 0.11f, 0.12f, metallic = 0.80f, roughness = 0.40f, textureId = tex.gunmetal, bumpStrength = 0.25f)
         val matTritium = MaterialDef(0.2f, 1.0f, 0.55f, emissive = 2.4f, emissiveR = 0.15f, emissiveG = 1.0f, emissiveB = 0.48f)
         val matBrass = MaterialDef(0.86f, 0.66f, 0.22f, metallic = 0.96f, roughness = 0.20f)
-        val matGlove = MaterialDef(0.11f, 0.115f, 0.125f, metallic = 0.04f, roughness = 0.80f, textureId = tex.polymer, bumpStrength = 0.4f)
-        val matSuit = MaterialDef(0.08f, 0.095f, 0.125f, metallic = 0.04f, roughness = 0.84f)
+        val matGlove = MaterialDef(0.92f, 0.90f, 0.86f, metallic = 0.02f, roughness = 0.82f, textureId = tex.gloveOlive, uvScaleX = 1.5f, uvScaleY = 1.5f, bumpStrength = 0.45f)
+        val matSuit = MaterialDef(0.92f, 0.92f, 0.88f, metallic = 0.02f, roughness = 0.86f, textureId = tex.camoSleeve, uvScaleX = 2f, uvScaleY = 2f, bumpStrength = 0.28f)
         val matSilver = MaterialDef(0.72f, 0.76f, 0.80f, metallic = 0.95f, roughness = 0.18f)
 
         val frameMesh = MeshBuilder().apply {
@@ -410,8 +419,8 @@ class KarambitRig(tex: ProceduralTextures) {
         val matBlade = MaterialDef(0.68f, 0.72f, 0.78f, metallic = 0.98f, roughness = 0.14f, textureId = tex.gunmetal, bumpStrength = 0.2f)
         val matHandle = MaterialDef(0.11f, 0.12f, 0.13f, metallic = 0.12f, roughness = 0.65f, textureId = tex.polymer)
         val matAccent = MaterialDef(0.82f, 0.58f, 0.16f, metallic = 0.92f, roughness = 0.24f)
-        val matGlove = MaterialDef(0.11f, 0.115f, 0.125f, metallic = 0.04f, roughness = 0.80f, textureId = tex.polymer)
-        val matSuit = MaterialDef(0.08f, 0.095f, 0.125f, metallic = 0.04f, roughness = 0.84f)
+        val matGlove = MaterialDef(0.92f, 0.90f, 0.86f, metallic = 0.02f, roughness = 0.82f, textureId = tex.gloveOlive, uvScaleX = 1.5f, uvScaleY = 1.5f, bumpStrength = 0.45f)
+        val matSuit = MaterialDef(0.92f, 0.92f, 0.88f, metallic = 0.02f, roughness = 0.86f, textureId = tex.camoSleeve, uvScaleX = 2f, uvScaleY = 2f, bumpStrength = 0.28f)
 
         val bladeProfile = listOf(
             floatArrayOf(0.02f, -0.02f),

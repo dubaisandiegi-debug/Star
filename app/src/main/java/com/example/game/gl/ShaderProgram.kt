@@ -204,26 +204,26 @@ void main() {
     vec3 V = normalize(uCamPos - vWorldPos);
     vec3 F0 = mix(vec3(0.04), albedo, uMetallic);
 
-    // Hemisphere ambient + subtle ground-contact AO near floor corners
+    // Daylight skylight hemisphere ambient + subtle ground-contact AO near floor corners
     float upFactor = N.y * 0.5 + 0.5;
-    vec3 hemi = mix(vec3(0.065, 0.075, 0.095), vec3(0.24, 0.28, 0.35), upFactor);
+    vec3 hemi = mix(vec3(0.24, 0.26, 0.28), vec3(0.66, 0.70, 0.76), upFactor);
     float ao = 1.0;
     if (uIsViewModel < 0.5 && vWorldPos.y < 0.65) {
         float edgeWall = min(11.0 - abs(vWorldPos.x), abs(vWorldPos.z + 40.0));
-        ao = clamp(0.62 + edgeWall * 0.25, 0.62, 1.0);
+        ao = clamp(0.72 + edgeWall * 0.20, 0.72, 1.0);
     }
-    vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.48);
+    vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.42);
 
-    // Specular environment reflection (makes wet concrete puddles & brushed steel rails gleam!)
+    // Daylight skylight specular environment reflection
     vec3 R = reflect(-V, N);
-    float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(18.0, 2.2, rough));
+    float envSpec = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), mix(14.0, 2.0, rough));
     float fres = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 4.0);
-    vec3 envColor = mix(vec3(0.04, 0.06, 0.09), vec3(0.45, 0.54, 0.68), envSpec);
-    ambient += envColor * mix(fres * 0.38, 0.72, uMetallic) * (1.0 - rough * 0.78);
+    vec3 envColor = mix(vec3(0.16, 0.18, 0.21), vec3(0.86, 0.90, 0.96), envSpec);
+    ambient += envColor * mix(fres * 0.26, 0.78, uMetallic) * (1.0 - rough * 0.72);
 
     vec3 L = normalize(uLightDir);
     float shadow = (uIsViewModel < 0.5) ? calcShadow(vShadowPos, N, L) : 1.0;
-    shadow = mix(0.26, 1.0, shadow);
+    shadow = mix(0.42, 1.0, shadow);
 
     vec3 color = ambient;
     color += evalDirLight(N, V, L, uLightColor, albedo, F0, uMetallic, rough) * shadow;
@@ -239,16 +239,16 @@ void main() {
         }
     }
 
-    // Subtle cinematic spy rim light
+    // Crisp metallic rim sheen
     float rim = pow(clamp(1.0 - max(dot(N, V), 0.0), 0.0, 1.0), 3.6);
-    color += vec3(0.22, 0.30, 0.42) * rim * (0.28 + uMetallic * 0.65);
+    color += vec3(0.45, 0.50, 0.56) * rim * (0.14 + uMetallic * 0.52);
 
     color += uEmissiveColor * uEmissive;
 
     if (uIsViewModel < 0.5) {
         float dist = length(uCamPos - vWorldPos);
         float fogAmt = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-        color = mix(color, uFogColor, clamp(fogAmt, 0.0, 0.90));
+        color = mix(color, uFogColor, clamp(fogAmt, 0.0, 0.65));
     }
 
     // ACES filmic tone mapping

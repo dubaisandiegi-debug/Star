@@ -33,6 +33,9 @@
     <string name="cd_crouch">Toggle crouch</string>
     <string name="cd_pause">Pause menu</string>
     <string name="cd_mute">Toggle audio</string>
+    <string name="cd_fullscreen">Toggle fullscreen</string>
+    <string name="label_insp">INSP</string>
+    <string name="label_supp">SUPP</string>
     <string name="action_export_html">CHROME HTML</string>
     <string name="msg_html_saved">Black_Site_3D_M4.html saved! Open in Chrome.</string>
 </resources>
