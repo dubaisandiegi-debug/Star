@@ -73,7 +73,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     private var lastNs = System.nanoTime()
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES30.glClearColor(0.14f, 0.16f, 0.19f, 1.0f)
+        GLES30.glClearColor(0.50f, 0.59f, 0.68f, 1.0f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glCullFace(GLES30.GL_BACK)
@@ -82,9 +82,9 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         unlitShader = ShaderProgram(ShaderProgram.UNLIT_VERTEX_SHADER, ShaderProgram.UNLIT_FRAGMENT_SHADER)
         cacheUniforms()
 
-        // Overhead directional shadow frustum covering bunker X in [-13, 13], Z in [-42, 8]
-        Matrix.setLookAtM(lightViewMat, 0, 5.6f, 22f, -11f, 0f, 0f, -16f, 0f, 0f, -1f)
-        Matrix.orthoM(lightProjMat, 0, -16f, 16f, -26f, 26f, 2f, 45f)
+        // Overhead directional sunlight shadow frustum covering house & courtyard X in [-14, 14], Z in [-29, 11]
+        Matrix.setLookAtM(lightViewMat, 0, 8.0f, 24f, 4.0f, 0f, 0f, -9f, 0f, 0f, -1f)
+        Matrix.orthoM(lightProjMat, 0, -15f, 15f, -21f, 21f, 2f, 48f)
         Matrix.multiplyMM(lightVPMat, 0, lightProjMat, 0, lightViewMat, 0)
 
         textures = ProceduralTextures()
@@ -201,10 +201,10 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         val camX: Float; val camY: Float; val camZ: Float
         if (engine.phase == GamePhase.TITLE) {
             val t = engine.titleOrbitTime
-            camX = sin(t * 0.25f) * 0.85f
-            camY = 1.68f + cos(t * 0.35f) * 0.08f
-            camZ = 2.6f
-            Matrix.setLookAtM(viewMat, 0, camX, camY, camZ, sin(t * 0.18f) * 1.4f, 1.45f, -18f, 0f, 1f, 0f)
+            camX = sin(t * 0.25f) * 1.4f
+            camY = 2.05f + cos(t * 0.35f) * 0.10f
+            camZ = 7.6f
+            Matrix.setLookAtM(viewMat, 0, camX, camY, camZ, sin(t * 0.18f) * 1.2f, 1.65f, -3.5f, 0f, 1f, 0f)
         } else {
             val yawRad = (engine.yaw + anim.camRecoilYaw) * Math3D.DEG_TO_RAD
             val pushBack = anim.camPushZ.coerceIn(0f, 0.088f)
@@ -222,7 +222,6 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         }
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-        // Defer shadow FBO setup until Frame #2 so Frame #1 finishes well under Android SurfaceSyncGroup's 1000ms budget
         if (frameCounter >= 1 && !shadowInitialized) {
             initShadowFbo()
         }
@@ -240,25 +239,18 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             GLES30.glPolygonOffset(2.0f, 4.0f)
 
             Matrix.setIdentityM(modelMat, 0)
-            // Cast shadows from beams (3), pillars (4), crates (5), stacked pallets (6), helmet prop (7)
-            for (i in 3..7) {
-                if (i < env.staticParts.size) drawShadowPart(env.staticParts[i], modelMat)
+            for (part in env.shadowParts) {
+                drawShadowPart(part, modelMat)
             }
             for (t in engine.targets) {
-                Matrix.setIdentityM(modelMat, 0)
-                Matrix.translateM(modelMat, 0, t.x, 0f, t.z)
-                drawShadowPart(env.targetStandMesh, modelMat)
-                Matrix.rotateM(modelMat, 0, t.fallAngle + t.staggerTilt, 1f, 0f, 0f)
-                drawShadowPart(env.targetTorsoMesh, modelMat)
-                drawShadowPart(env.targetHeadMesh, modelMat)
-            }
-            for (g in engine.gongs) {
-                Matrix.setIdentityM(modelMat, 0)
-                Matrix.translateM(modelMat, 0, g.x, 0f, g.z)
-                drawShadowPart(env.gongFrameMesh, modelMat)
-                Matrix.translateM(modelMat, 0, 0f, 1.85f, 0f)
-                Matrix.rotateM(modelMat, 0, g.swingAngle * 57.3f, 1f, 0f, 0f)
-                drawShadowPart(env.gongMesh, modelMat)
+                buildEnemyRootMatrix(t, modelMat)
+                drawShadowPart(env.enemyTorsoMesh, modelMat)
+                drawShadowPart(env.enemyHeadMesh, modelMat)
+                Matrix.setIdentityM(localMat, 0)
+                Matrix.translateM(localMat, 0, 0f, 0.88f, 0f)
+                Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+                drawShadowPart(env.enemyLegLMesh, childMat)
+                drawShadowPart(env.enemyLegRMesh, childMat)
             }
             for (dr in engine.drums) {
                 if (!dr.alive) continue
@@ -275,7 +267,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
 
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
-        // --- PASS 1: World Environment & Reactive Targets (PBR) ---
+        // --- PASS 1: World Environment & Articulated Combatants (PBR) ---
         pbrShader.use()
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (shadowReady) shadowTex[0] else 0)
@@ -283,15 +275,15 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniform1i(uShadowEnabled, if (shadowReady) 1 else 0)
         GLES30.glUniformMatrix4fv(uLightVP, 1, false, lightVPMat, 0)
         GLES30.glUniform3f(uCamPos, camX, camY, camZ)
-        GLES30.glUniform3f(uLightDir, 0.28f, 0.92f, 0.26f)
-        GLES30.glUniform3f(uLightColor, 2.10f, 2.08f, 2.02f) // crisp overhead skylight daylight
-        GLES30.glUniform3f(uFillDir, -0.55f, 0.45f, -0.68f)
-        GLES30.glUniform3f(uFillColor, 0.48f, 0.55f, 0.65f) // cool industrial warehouse fill
+        GLES30.glUniform3f(uLightDir, 0.34f, 0.86f, 0.38f)
+        GLES30.glUniform3f(uLightColor, 2.25f, 2.18f, 2.04f) // warm afternoon daylight sun
+        GLES30.glUniform3f(uFillDir, -0.52f, 0.50f, -0.68f)
+        GLES30.glUniform3f(uFillColor, 0.62f, 0.68f, 0.78f) // crisp sky & interior bounce fill
         GLES30.glUniform3f(uPointPos, engine.pointLightX, engine.pointLightY, engine.pointLightZ)
         GLES30.glUniform3f(uPointColor, engine.pointLightR, engine.pointLightG, engine.pointLightB)
         GLES30.glUniform1f(uPointIntensity, engine.pointLightIntensity)
-        GLES30.glUniform3f(uFogColor, 0.18f, 0.20f, 0.23f)
-        GLES30.glUniform1f(uFogDensity, 0.011f)
+        GLES30.glUniform3f(uFogColor, 0.46f, 0.54f, 0.62f)
+        GLES30.glUniform1f(uFogDensity, 0.0085f)
         GLES30.glUniform1f(uIsViewModel, 0.0f)
 
         Matrix.setIdentityM(modelMat, 0)
@@ -299,29 +291,12 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             drawPbrPart(part, modelMat, vpMat)
         }
 
-        // Dynamic Tactical Targets
+        // Articulated Human Combatants (walking stride, rifle aim, & 1-shot ragdoll collapse!)
         for (t in engine.targets) {
-            Matrix.setIdentityM(modelMat, 0)
-            Matrix.translateM(modelMat, 0, t.x, 0f, t.z)
-            drawPbrPart(env.targetStandMesh, modelMat, vpMat)
-            Matrix.rotateM(modelMat, 0, t.fallAngle + t.staggerTilt, 1f, 0f, 0f)
-            val flashAdd = t.hitFlash * 1.4f
-            drawPbrPart(env.targetTorsoMesh, modelMat, vpMat, emissiveOverride = flashAdd)
-            drawPbrPart(env.targetHeadMesh, modelMat, vpMat, emissiveOverride = t.hitFlash * 0.7f)
-            drawPbrPart(env.targetVisorSlitMesh, modelMat, vpMat, emissiveOverride = 0.22f + t.hitFlash * 1.6f)
+            drawEnemyAgent(t)
         }
 
-        // Hanging Steel Gongs (swing on impact!)
-        for (g in engine.gongs) {
-            Matrix.setIdentityM(modelMat, 0)
-            Matrix.translateM(modelMat, 0, g.x, 0f, g.z)
-            drawPbrPart(env.gongFrameMesh, modelMat, vpMat)
-            Matrix.translateM(modelMat, 0, 0f, 1.85f, 0f)
-            Matrix.rotateM(modelMat, 0, g.swingAngle * 57.3f, 1f, 0f, 0f)
-            drawPbrPart(env.gongMesh, modelMat, vpMat, emissiveOverride = g.hitFlash * 1.6f)
-        }
-
-        // Explosive Hazard Drums
+        // Explosive Hazard Canisters
         for (dr in engine.drums) {
             if (!dr.alive) continue
             Matrix.setIdentityM(modelMat, 0)
@@ -367,8 +342,20 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             drawUnlit(env.quadMesh, mvpMat, textures.impactDecal, 1f, 1f, 1f, 0.85f)
         }
 
-        // Additive sparks & tracers
+        // Additive sparks, tracers & enemy muzzle flashes
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
+        for (t in engine.targets) {
+            if (!t.alive || t.muzzleFlash <= 0f) continue
+            val fx = sin(t.yaw * Math3D.DEG_TO_RAD)
+            val fz = cos(t.yaw * Math3D.DEG_TO_RAD)
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(modelMat, 0, t.x + fx * 0.72f, 1.32f, t.z + fz * 0.72f)
+            Matrix.rotateM(modelMat, 0, -engine.yaw, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, 0.42f, 0.42f, 1f)
+            Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
+            drawUnlit(env.quadMesh, mvpMat, textures.flashStar, 1f, 0.78f, 0.32f, 0.95f)
+        }
+
         for (tr in engine.tracers) {
             if (!tr.active) continue
             val alpha = 1f - (tr.age / tr.life)
@@ -385,9 +372,13 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             Matrix.translateM(modelMat, 0, cx, cy, cz)
             Matrix.rotateM(modelMat, 0, yawT, 0f, 1f, 0f)
             Matrix.rotateM(modelMat, 0, pitchT, 1f, 0f, 0f)
-            Matrix.scaleM(modelMat, 0, 0.022f, 0.022f, seg)
+            Matrix.scaleM(modelMat, 0, if (tr.isEnemy) 0.030f else 0.022f, if (tr.isEnemy) 0.030f else 0.022f, seg)
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
-            drawUnlit(env.sparkMesh.mesh, mvpMat, 0, 1.0f, 0.82f, 0.36f, alpha)
+            if (tr.isEnemy) {
+                drawUnlit(env.sparkMesh.mesh, mvpMat, 0, 1.0f, 0.35f, 0.14f, alpha)
+            } else {
+                drawUnlit(env.sparkMesh.mesh, mvpMat, 0, 1.0f, 0.82f, 0.36f, alpha)
+            }
         }
 
         for (p in engine.particles) {
@@ -607,6 +598,77 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         val rig = karambitRig ?: KarambitRig(textures).also { karambitRig = it }
         for (p in rig.knifeParts) drawPbrPart(p, modelMat, weaponProjMat)
         for (p in rig.hand) drawPbrPart(p, modelMat, weaponProjMat)
+    }
+
+    private fun buildEnemyRootMatrix(t: com.example.game.TacticalTarget, out: FloatArray) {
+        Matrix.setIdentityM(out, 0)
+        // Slight floor lift during full prone collapse so torso & head rest cleanly on the floor surface
+        val proneLift = (t.fallAngle / 86f).coerceIn(0f, 1f) * 0.14f
+        Matrix.translateM(out, 0, t.x, t.crumpleY + proneLift, t.z)
+        Matrix.rotateM(out, 0, t.yaw + t.fallYaw, 0f, 1f, 0f)
+        // Pivot ragdoll fall around knees/pelvis (~0.24m up)
+        Matrix.translateM(out, 0, 0f, 0.24f, 0f)
+        Matrix.rotateM(out, 0, t.fallAngle * t.fallDirSign, 1f, 0f, 0f)
+        Matrix.rotateM(out, 0, t.fallRoll, 0f, 0f, 1f)
+        Matrix.translateM(out, 0, 0f, -0.24f, 0f)
+    }
+
+    private fun drawEnemyAgent(t: com.example.game.TacticalTarget) {
+        buildEnemyRootMatrix(t, modelMat)
+        val flashAdd = t.hitFlash * 1.1f
+        drawPbrPart(env.enemyTorsoMesh, modelMat, vpMat, emissiveOverride = flashAdd)
+        drawPbrPart(env.enemyVestMesh, modelMat, vpMat, emissiveOverride = flashAdd)
+
+        // Head with fatal snap-back
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0f, 1.48f, 0f)
+        Matrix.rotateM(localMat, 0, t.headSnap, 1f, 0f, 0f)
+        Matrix.translateM(localMat, 0, 0f, -1.48f, 0f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawPbrPart(env.enemyHeadMesh, childMat, vpMat, emissiveOverride = flashAdd)
+        drawPbrPart(env.enemyCapMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        // Walking stride legs (or folded limp knees on death)
+        val stride = if (t.alive) sin(t.walkCycle) * 26f else t.legFold * 28f
+        val strideR = if (t.alive) -sin(t.walkCycle) * 26f else -t.legFold * 18f
+
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0f, 0.88f, 0f)
+        Matrix.rotateM(localMat, 0, stride, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, t.legFold * 14f, 0f, 0f, 1f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawPbrPart(env.enemyLegLMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0f, 0.88f, 0f)
+        Matrix.rotateM(localMat, 0, strideR, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, -t.legFold * 12f, 0f, 0f, 1f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawPbrPart(env.enemyLegRMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        // Raised aiming arms (or limp splayed arms on collapse) + rifle
+        val armAimPitch = -t.aimWeight * 48f + t.armDrop * 44f
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, -0.24f, 1.38f, 0.02f)
+        Matrix.rotateM(localMat, 0, armAimPitch, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, t.armDrop * 34f, 0f, 0f, 1f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawPbrPart(env.enemyArmLMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0.24f, 1.38f, 0.02f)
+        Matrix.rotateM(localMat, 0, armAimPitch, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, -t.armDrop * 38f, 0f, 0f, 1f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawPbrPart(env.enemyArmRMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        // Enemy rifle held across chest/aimed forward
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0.14f, 1.24f + t.aimWeight * 0.08f, 0.16f)
+        Matrix.rotateM(localMat, 0, (1f - t.aimWeight) * 26f + t.armDrop * 35f, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, t.armDrop * 45f, 0f, 1f, 0f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawPbrPart(env.enemyRifleMesh, childMat, vpMat)
     }
 
     private fun drawShadowPart(part: MeshPart, model: FloatArray) {

@@ -190,13 +190,18 @@ fun GameScreen() {
             modifier = Modifier.fillMaxSize()
         )
 
-        // Subtle daylight vignette (deeper during ADS / cyan tint in Agent Focus)
+        // Subtle vignette (crimson edge flash on enemy hit, cyan in Agent Focus, dark on ADS)
         val vignetteAlpha = when {
+            hud.damageFlash > 0.02f -> 0.22f + hud.damageFlash * 0.56f
             hud.isFocusActive -> 0.56f
             else -> 0.16f + hud.adsBlend * 0.44f
         }
         val vignetteRadius = if (hud.isFocusActive) 1050f else (1300f - hud.adsBlend * 380f)
-        val vignetteEdgeColor = if (hud.isFocusActive) Color(0xFF0A1D29) else Color.Black
+        val vignetteEdgeColor = when {
+            hud.damageFlash > 0.02f -> ThreatCrimson
+            hud.isFocusActive -> Color(0xFF0A1D29)
+            else -> Color.Black
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -221,7 +226,7 @@ fun GameScreen() {
             )
         }
 
-        // Title Overlay over live sunlit warehouse showcase
+        // Title Overlay over sunlit furnished tactical house
         AnimatedVisibility(
             visible = hud.phase == GamePhase.TITLE,
             enter = fadeIn(),
@@ -250,6 +255,19 @@ fun GameScreen() {
                 onRestart = { engine.startGame() },
                 onSensitivityChange = { engine.setSensitivityValue(it) },
                 onExportHtml = { exportHtmlLauncher.launch("Black_Site_3D_M4.html") }
+            )
+        }
+
+        // Game Over / Redeploy Overlay
+        AnimatedVisibility(
+            visible = hud.phase == GamePhase.GAME_OVER,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            GameOverOverlay(
+                hud = hud,
+                onRedeploy = { engine.startGame() }
             )
         }
     }
@@ -433,6 +451,12 @@ private fun GameplayHud(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val hpColor = when {
+                    hud.playerHp <= 30 -> ThreatCrimson
+                    hud.playerHp <= 60 -> AmberGold
+                    else -> LaserGreen
+                }
+                TelemetryChip(label = stringResource(R.string.label_hp), value = "${hud.playerHp}", accent = hpColor)
                 TelemetryChip(label = stringResource(R.string.label_score), value = hud.score.toString(), accent = AmberGold)
                 TelemetryChip(label = stringResource(R.string.label_wave), value = hud.wave.toString())
                 if (hud.streak >= 2) {
@@ -1096,5 +1120,58 @@ private fun StatBlock(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text = value, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TungstenWhite)
         Text(text = label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = SteelMuted)
+    }
+}
+
+@Composable
+private fun GameOverOverlay(
+    hud: HudSnapshot,
+    onRedeploy: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBg.copy(alpha = 0.82f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = BunkerSurface.copy(alpha = 0.96f),
+            modifier = Modifier
+                .widthIn(min = 320.dp, max = 420.dp)
+                .border(1.dp, ThreatCrimson.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                .padding(24.dp)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.label_downed),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = ThreatCrimson
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    StatBlock(stringResource(R.string.label_score), hud.score.toString())
+                    StatBlock(stringResource(R.string.label_kills), hud.kills.toString())
+                    StatBlock(stringResource(R.string.label_headshots), hud.headshots.toString())
+                    StatBlock(stringResource(R.string.label_acc), "${hud.accuracyPercent}%")
+                }
+                Button(
+                    onClick = onRedeploy,
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianBg),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("redeploy_button")
+                ) {
+                    Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_redeploy), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
     }
 }

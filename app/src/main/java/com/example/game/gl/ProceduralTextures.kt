@@ -32,6 +32,13 @@ class ProceduralTextures {
     val flashStar: Int
     val smokePuff: Int
     val impactDecal: Int
+    val woodFloor: Int
+    val houseWall: Int
+    val brickExterior: Int
+    val roofTile: Int
+    val woodOak: Int
+    val fabricSlate: Int
+    val courtyardStone: Int
 
     init {
         wetConcrete = uploadTexture(genConcreteFloor(), repeat = true)
@@ -51,6 +58,13 @@ class ProceduralTextures {
         flashStar = uploadTexture(genFlashStar(), repeat = false)
         smokePuff = uploadTexture(genSmokePuff(), repeat = false)
         impactDecal = uploadTexture(genImpactDecal(), repeat = false)
+        woodFloor = uploadTexture(genWoodFloor(), repeat = true)
+        houseWall = uploadTexture(genHouseWall(), repeat = true)
+        brickExterior = uploadTexture(genBrickExterior(), repeat = true)
+        roofTile = uploadTexture(genRoofTile(), repeat = true)
+        woodOak = uploadTexture(genWoodOak(), repeat = true)
+        fabricSlate = uploadTexture(genFabricSlate(), repeat = true)
+        courtyardStone = uploadTexture(genCourtyardStone(), repeat = true)
     }
 
     private fun uploadTexture(bmp: Bitmap, repeat: Boolean): Int {
@@ -589,11 +603,176 @@ class ProceduralTextures {
         return bmp
     }
 
+    private fun genWoodFloor(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(132, 94, 60))
+        val p = Paint()
+        val rng = Random(1201)
+        val plankH = 32
+        var row = 0
+        for (y in 0 until s step plankH) {
+            val ox = if (row % 2 == 0) 0 else -64
+            var x = ox
+            while (x < s) {
+                val baseR = rng.nextInt(114, 152)
+                val baseG = (baseR * 0.72f).toInt()
+                val baseB = (baseR * 0.45f).toInt()
+                p.color = Color.rgb(baseR, baseG, baseB)
+                c.drawRect(x.toFloat(), y.toFloat(), (x + 126).toFloat(), (y + plankH - 2).toFloat(), p)
+                for (g in 0 until 10) {
+                    p.color = Color.argb(38, baseR - 28, baseG - 22, baseB - 14)
+                    val gy = y + rng.nextFloat() * (plankH - 4)
+                    c.drawLine(x.toFloat(), gy, (x + 124).toFloat(), gy, p)
+                }
+                p.color = Color.rgb(68, 46, 28)
+                c.drawRect((x + 126).toFloat(), y.toFloat(), (x + 128).toFloat(), (y + plankH).toFloat(), p)
+                x += 128
+            }
+            p.color = Color.rgb(62, 42, 26)
+            c.drawRect(0f, (y + plankH - 2).toFloat(), s.toFloat(), (y + plankH).toFloat(), p)
+            row++
+        }
+        return bmp
+    }
+
+    private fun genHouseWall(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(212, 206, 194))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(1302)
+        for (i in 0 until 450) {
+            val v = rng.nextInt(192, 224)
+            p.color = Color.argb(36, v, v - 4, v - 10)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 14f + 3f, p)
+        }
+        p.shader = LinearGradient(0f, 0f, 0f, 44f, Color.argb(54, 90, 84, 76), Color.argb(0, 212, 206, 194), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, s.toFloat(), 44f, p)
+        p.shader = null
+        // Lower painted wainscot trim + wood skirting baseboard
+        p.color = Color.rgb(184, 178, 168)
+        c.drawRect(0f, 186f, s.toFloat(), 234f, p)
+        p.color = Color.rgb(142, 136, 126)
+        c.drawRect(0f, 182f, s.toFloat(), 188f, p)
+        p.color = Color.rgb(74, 54, 38)
+        c.drawRect(0f, 232f, s.toFloat(), s.toFloat(), p)
+        return bmp
+    }
+
+    private fun genBrickExterior(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(162, 154, 144)) // mortar
+        val p = Paint()
+        val rng = Random(1403)
+        val bh = 22
+        val bw = 52
+        var row = 0
+        for (y in 0 until s step bh) {
+            val ox = if (row % 2 == 0) 0 else -bw / 2
+            var x = ox
+            while (x < s) {
+                val r = rng.nextInt(124, 164)
+                val g = rng.nextInt(64, 86)
+                val b = rng.nextInt(50, 68)
+                p.color = Color.rgb(r, g, b)
+                c.drawRect((x + 2).toFloat(), (y + 2).toFloat(), (x + bw - 2).toFloat(), (y + bh - 2).toFloat(), p)
+                p.color = Color.argb(36, 48, 28, 22)
+                c.drawRect((x + 2).toFloat(), (y + bh - 5).toFloat(), (x + bw - 2).toFloat(), (y + bh - 2).toFloat(), p)
+                x += bw
+            }
+            row++
+        }
+        return bmp
+    }
+
+    private fun genRoofTile(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(58, 62, 70))
+        val p = Paint()
+        val rng = Random(1504)
+        for (y in 0 until s step 32) {
+            val ox = if ((y / 32) % 2 == 0) 0 else -24
+            var x = ox
+            while (x < s) {
+                val v = rng.nextInt(48, 74)
+                p.color = Color.rgb(v, v + 3, v + 8)
+                c.drawRect((x + 2).toFloat(), (y + 2).toFloat(), (x + 46).toFloat(), (y + 28).toFloat(), p)
+                x += 48
+            }
+            p.color = Color.rgb(34, 37, 42)
+            c.drawRect(0f, (y + 28).toFloat(), s.toFloat(), (y + 32).toFloat(), p)
+        }
+        return bmp
+    }
+
+    private fun genWoodOak(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(104, 72, 46))
+        val p = Paint()
+        val rng = Random(1605)
+        for (i in 0 until 260) {
+            val d = rng.nextInt(-22, 22)
+            p.color = Color.argb(48, (104 + d).coerceIn(0, 255), (72 + d).coerceIn(0, 255), (46 + d).coerceIn(0, 255))
+            val y = rng.nextFloat() * s
+            c.drawRect(0f, y, s.toFloat(), y + rng.nextFloat() * 4f + 1f, p)
+        }
+        return bmp
+    }
+
+    private fun genFabricSlate(): Bitmap {
+        val s = 128
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(72, 78, 86))
+        val p = Paint()
+        for (y in 0 until s step 4) {
+            p.color = Color.argb(38, 46, 50, 56)
+            c.drawRect(0f, y.toFloat(), s.toFloat(), y + 2f, p)
+        }
+        for (x in 0 until s step 4) {
+            p.color = Color.argb(32, 102, 110, 120)
+            c.drawRect(x.toFloat(), 0f, x + 2f, s.toFloat(), p)
+        }
+        return bmp
+    }
+
+    private fun genCourtyardStone(): Bitmap {
+        val s = 256
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(122, 122, 118))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rng = Random(1707)
+        for (y in 0 until s step 64) {
+            for (x in 0 until s step 64) {
+                val v = rng.nextInt(126, 154)
+                p.color = Color.rgb(v, v - 2, v - 5)
+                c.drawRect((x + 3).toFloat(), (y + 3).toFloat(), (x + 61).toFloat(), (y + 61).toFloat(), p)
+            }
+        }
+        for (i in 0 until 240) {
+            val v = rng.nextInt(88, 168)
+            p.color = Color.argb(32, v, v, v - 2)
+            c.drawCircle(rng.nextFloat() * s, rng.nextFloat() * s, rng.nextFloat() * 6f + 1.5f, p)
+        }
+        return bmp
+    }
+
     fun release() {
         val arr = intArrayOf(
             wetConcrete, bunkerWall, ceilingMetal, gunmetal, polymer, steelCrate,
             palletPlate, hazardDrum, targetKevlar, helmetTan, gloveOlive, camoSleeve,
-            eotechHood, holoReticle, flashStar, smokePuff, impactDecal
+            eotechHood, holoReticle, flashStar, smokePuff, impactDecal,
+            woodFloor, houseWall, brickExterior, roofTile, woodOak, fabricSlate, courtyardStone
         )
         GLES30.glDeleteTextures(arr.size, arr, 0)
     }

@@ -77,6 +77,8 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
     private var slideLockedBack = false
     private var recoilCamTargetP = 0f
     private var recoilCamTargetY = 0f
+    private var recoilCamPitchState = 0f
+    private var recoilCamYawState = 0f
     private var shakeEnergy = 0f
     private var shakePhase = 0f
     private var braceTension = 0f
@@ -323,27 +325,30 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
 
         boltCycle = Math3D.expDecay(boltCycle, 0f, 22f, dt)
         triggerPull = Math3D.expDecay(triggerPull, 0f, 26f, dt)
-        shakeEnergy = Math3D.expDecay(shakeEnergy, 0f, 11.0f, dt)
+        shakeEnergy = Math3D.expDecay(shakeEnergy, 0f, if (isReloading) 32f else 11.0f, dt)
         camFovOffset = Math3D.expDecay(camFovOffset, 0f, 12.0f, dt)
         headshotZoom = Math3D.expDecay(headshotZoom, 0f, 8.5f, dt)
         autoFireZoom = Math3D.expDecay(autoFireZoom, 0f, 6.2f, dt)
 
-        // Smooth camera recoil climb + bracing counter-pressure recovery
+        // Smooth camera recoil climb + bracing counter-pressure recovery (isolated from reload/impulse offsets so zero jitter!)
         val recLag = 20f
         val braceCounterP = -braceTension * 0.48f * (0.65f + 0.35f * sin(bracePhase))
-        camRecoilPitch = Math3D.expDecay(camRecoilPitch, recoilCamTargetP, recLag, dt) + spCamImpP[0] + braceCounterP
-        camRecoilYaw = Math3D.expDecay(camRecoilYaw, recoilCamTargetY, recLag, dt) + spCamImpY[0]
+        recoilCamPitchState = Math3D.expDecay(recoilCamPitchState, recoilCamTargetP, recLag, dt)
+        recoilCamYawState = Math3D.expDecay(recoilCamYawState, recoilCamTargetY, recLag, dt)
+        camRecoilPitch = recoilCamPitchState + spCamImpP[0] + braceCounterP
+        camRecoilYaw = recoilCamYawState + spCamImpY[0]
         recoilCamTargetP = Math3D.expDecay(recoilCamTargetP, 0f, 5.8f, dt)
         recoilCamTargetY = Math3D.expDecay(recoilCamTargetY, 0f, 7.2f, dt)
 
-        // Multi-frequency damped camera impulse shake + muscular bracing strain
-        val shX = (sin(shakePhase * 1.13f) * 0.65f + cos(shakePhase * 2.41f) * 0.35f) * shakeEnergy * 0.011f
-        val shY = (cos(shakePhase * 1.47f) * 0.7f + sin(shakePhase * 2.89f) * 0.3f) * shakeEnergy * 0.012f
+        // Multi-frequency damped camera impulse shake (silenced cleanly while reloading so screen stays rock-steady!)
+        val shakeMul = if (isReloading) 0f else 1f
+        val shX = (sin(shakePhase * 1.13f) * 0.65f + cos(shakePhase * 2.41f) * 0.35f) * shakeEnergy * 0.011f * shakeMul
+        val shY = (cos(shakePhase * 1.47f) * 0.7f + sin(shakePhase * 2.89f) * 0.3f) * shakeEnergy * 0.012f * shakeMul
         val camBobY = (stepRaw * 0.5f + sin(walkCycle * 2f) * 0.12f) * 0.011f * moveBlend * (1f - adsBlend * 0.7f)
         val camBobR = cos(walkCycle * 0.5f) * 0.24f * moveBlend * (1f - adsBlend * 0.7f)
-        val braceRoll = sin(bracePhase * 0.7f) * braceTension * 0.65f
+        val braceRoll = sin(bracePhase * 0.7f) * braceTension * 0.65f * shakeMul
         camShakeX = shX + bobX * 0.25f
-        camShakeY = shY + camBobY + spCrouchDip[0] * 0.052f - braceTension * 0.006f
+        camShakeY = shY + camBobY + spCrouchDip[0] * 0.052f - braceTension * 0.006f * shakeMul
         camRoll = spStrafeRoll[0] + camBobR + spCamImpR[0] + braceRoll
 
         // Base weapon hip vs ADS placement (well-framed on tall mobile screens!)
@@ -551,25 +556,21 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         Math3D.samplePose7(M4_TAC_WEAPON, t, tmpW)
         Math3D.samplePose7(M4_TAC_MAG, t, tmpM)
         Math3D.samplePose7(M4_TAC_HAND, t, tmpH)
-        tmpC[0] = tmpW[5] * 0.068f // Natural head lean with rifle cant
-        tmpC[1] = -tmpW[3] * 0.065f
+        tmpC[0] = tmpW[5] * 0.022f // Gentle head tilt, zero screen shake
+        tmpC[1] = 0f
 
         if (t >= 0.18f && !reloadMagOutPlayed) {
             reloadMagOutPlayed = true
             soundEngine.playMagOut()
-            spKickP[1] += 18f
-            spKickZ[1] -= 0.16f
-            spCamImpR[1] += 7f
+            spKickP[1] += 14f
+            spKickZ[1] -= 0.12f
         }
         if (t >= 0.68f && !reloadMagInPlayed) {
             reloadMagInPlayed = true
             soundEngine.playMagIn()
-            spKickP[1] -= 48f
-            spKickZ[1] -= 0.34f
-            spKickR[1] += 24f
-            spCamImpP[1] -= 18f
-            spCamImpR[1] -= 11f
-            shakeEnergy = (shakeEnergy + 0.42f).coerceAtMost(1.1f)
+            spKickP[1] -= 36f
+            spKickZ[1] -= 0.26f
+            spKickR[1] += 18f
         }
     }
 
@@ -577,42 +578,35 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         Math3D.samplePose7(M4_EMP_WEAPON, t, tmpW)
         Math3D.samplePose7(M4_EMP_MAG, t, tmpM)
         Math3D.samplePose7(M4_EMP_HAND, t, tmpH)
-        tmpC[0] = tmpW[5] * 0.072f
-        tmpC[1] = -tmpW[3] * 0.062f
+        tmpC[0] = tmpW[5] * 0.022f
+        tmpC[1] = 0f
 
         if (t >= 0.15f && !reloadMagOutPlayed) {
             reloadMagOutPlayed = true
             soundEngine.playMagOut()
-            spKickP[1] += 18f
-            spKickZ[1] -= 0.16f
-            spCamImpR[1] += 7f
+            spKickP[1] += 14f
+            spKickZ[1] -= 0.12f
         }
         if (t >= 0.56f && !reloadMagInPlayed) {
             reloadMagInPlayed = true
             soundEngine.playMagIn()
-            spKickP[1] -= 52f
-            spKickZ[1] -= 0.36f
-            spKickR[1] += 26f
-            spCamImpP[1] -= 20f
-            spCamImpR[1] -= 12f
-            shakeEnergy = (shakeEnergy + 0.45f).coerceAtMost(1.2f)
+            spKickP[1] -= 38f
+            spKickZ[1] -= 0.28f
+            spKickR[1] += 20f
         }
         // Physical ping-pong bolt catch depression right as the left hand strikes!
         if (t in 0.74f..0.83f) {
             boltCatchPress = Math3D.bellCurve((t - 0.74f) / 0.09f) * 1.15f
         }
-        // Bolt catch slap releases the locked-back chrome BCG sharply home!
+        // Bolt catch slap releases the locked-back chrome BCG sharply home (weapon-only kick, rock-steady camera!)
         if (t >= 0.76f && !reloadBoltPlayed) {
             reloadBoltPlayed = true
             boltLockedBack = false
-            boltCycle = 0.85f // quick forward slam follow-through
+            boltCycle = 0.85f
             soundEngine.playBoltRack()
-            spKickZ[1] += 0.68f
-            spKickP[1] += 48f
-            spKickR[1] -= 36f
-            spCamImpP[1] += 18f
-            spCamImpR[1] -= 15f
-            shakeEnergy = (shakeEnergy + 0.60f).coerceAtMost(1.35f)
+            spKickZ[1] += 0.52f
+            spKickP[1] += 34f
+            spKickR[1] -= 26f
         }
     }
 
@@ -620,21 +614,19 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         Math3D.samplePose7(USP_TAC_WEAPON, t, tmpW)
         Math3D.samplePose7(USP_TAC_MAG, t, tmpM)
         Math3D.samplePose7(USP_TAC_HAND, t, tmpH)
-        tmpC[0] = tmpW[5] * -0.055f
-        tmpC[1] = -tmpW[3] * 0.055f
+        tmpC[0] = tmpW[5] * -0.020f
+        tmpC[1] = 0f
 
         if (t >= 0.14f && !reloadMagOutPlayed) {
             reloadMagOutPlayed = true
             soundEngine.playMagOut()
-            spKickP[1] += 14f
+            spKickP[1] += 12f
         }
         if (t >= 0.64f && !reloadMagInPlayed) {
             reloadMagInPlayed = true
             soundEngine.playMagIn()
-            spKickP[1] -= 42f
-            spKickZ[1] -= 0.24f
-            spCamImpP[1] -= 14f
-            shakeEnergy = (shakeEnergy + 0.34f).coerceAtMost(1.0f)
+            spKickP[1] -= 32f
+            spKickZ[1] -= 0.18f
         }
     }
 
@@ -642,21 +634,19 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         Math3D.samplePose7(USP_EMP_WEAPON, t, tmpW)
         Math3D.samplePose7(USP_EMP_MAG, t, tmpM)
         Math3D.samplePose7(USP_EMP_HAND, t, tmpH)
-        tmpC[0] = tmpW[5] * -0.058f
-        tmpC[1] = -tmpW[3] * 0.055f
+        tmpC[0] = tmpW[5] * -0.020f
+        tmpC[1] = 0f
 
         if (t >= 0.12f && !reloadMagOutPlayed) {
             reloadMagOutPlayed = true
             soundEngine.playMagOut()
-            spKickP[1] += 14f
+            spKickP[1] += 12f
         }
         if (t >= 0.52f && !reloadMagInPlayed) {
             reloadMagInPlayed = true
             soundEngine.playMagIn()
-            spKickP[1] -= 44f
-            spKickZ[1] -= 0.26f
-            spCamImpP[1] -= 15f
-            shakeEnergy = (shakeEnergy + 0.36f).coerceAtMost(1.0f)
+            spKickP[1] -= 34f
+            spKickZ[1] -= 0.20f
         }
         // Left hand overhand pulls rear slide slightly then releases locked-back slide forward!
         if (t in 0.66f..0.77f) {
@@ -668,11 +658,9 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             slideLockedBack = false
             boltCycle = 0.65f
             soundEngine.playBoltRack()
-            spKickZ[1] += 0.44f
-            spKickP[1] += 28f
-            spKickR[1] -= 22f
-            spCamImpP[1] += 12f
-            shakeEnergy = (shakeEnergy + 0.40f).coerceAtMost(1.1f)
+            spKickZ[1] += 0.34f
+            spKickP[1] += 22f
+            spKickR[1] -= 18f
         }
     }
 

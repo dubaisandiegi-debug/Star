@@ -3,7 +3,8 @@ package com.example.game
 enum class GamePhase {
     TITLE,
     PLAYING,
-    PAUSED
+    PAUSED,
+    GAME_OVER
 }
 
 enum class WeaponType(
@@ -23,8 +24,8 @@ enum class WeaponType(
         magSize = 30,
         reserveStart = 180,
         fireInterval = 0.082f, // ~730 RPM crisp tactical cadence
-        damage = 38f,
-        headshotMultiplier = 2.6f,
+        damage = 120f, // Realistic lethal 1-shot knockdown!
+        headshotMultiplier = 2.0f,
         reloadTimeTactical = 1.85f,
         reloadTimeEmpty = 2.38f,
         adsFov = 46f,
@@ -35,8 +36,8 @@ enum class WeaponType(
         magSize = 12,
         reserveStart = 60,
         fireInterval = 0.165f,
-        damage = 34f,
-        headshotMultiplier = 3.0f,
+        damage = 110f, // 1-shot tactical takedown
+        headshotMultiplier = 2.2f,
         reloadTimeTactical = 1.38f,
         reloadTimeEmpty = 1.82f,
         adsFov = 54f,
@@ -47,7 +48,7 @@ enum class WeaponType(
         magSize = 0,
         reserveStart = 0,
         fireInterval = 0.42f,
-        damage = 120f,
+        damage = 150f,
         headshotMultiplier = 1.5f,
         reloadTimeTactical = 0f,
         reloadTimeEmpty = 0f,
@@ -78,6 +79,9 @@ data class HudSnapshot(
     val isCrouching: Boolean = false,
     val isFocusActive: Boolean = false,
     val focusEnergy: Float = 1f,
+    val playerHp: Int = 100,
+    val maxHp: Int = 100,
+    val damageFlash: Float = 0f,
     val crosshairSpread: Float = 0.15f,
     val hitMarkerAlpha: Float = 0f,
     val hitMarkerCrit: Boolean = false,
@@ -93,8 +97,7 @@ data class HudSnapshot(
     val shotsHit: Int = 0,
     val fps: Int = 60,
     val isMuted: Boolean = false,
-    val sensitivity: Float = 1.0f,
-    val healthVignette: Float = 0f
+    val sensitivity: Float = 1.0f
 ) {
     val accuracyPercent: Int
         get() = if (shotsFired <= 0) 100 else ((shotsHit * 100) / shotsFired).coerceIn(0, 100)

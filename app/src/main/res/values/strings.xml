@@ -38,4 +38,7 @@
     <string name="label_supp">SUPP</string>
     <string name="action_export_html">CHROME HTML</string>
     <string name="msg_html_saved">Black_Site_3D_M4.html saved! Open in Chrome.</string>
+    <string name="label_hp">HP</string>
+    <string name="label_downed">DOWNED</string>
+    <string name="action_redeploy">REDEPLOY</string>
 </resources>
