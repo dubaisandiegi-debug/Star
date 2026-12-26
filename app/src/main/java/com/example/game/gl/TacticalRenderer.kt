@@ -451,6 +451,14 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         // Static receiver / rail / barrel / stock / PEQ-15
         for (p in m4Rig.receiverBody) drawPbrPart(p, modelMat, weaponProjMat)
 
+        // Articulated ping-pong bolt catch paddle (tilts out when locked back, snaps in when slapped)
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, -0.021f + anim.boltCatchPress * 0.0032f, -0.003f, -0.062f)
+        Matrix.rotateM(localMat, 0, -anim.boltCatchPress * 16f, 0f, 0f, 1f)
+        Matrix.translateM(localMat, 0, 0.021f, 0.003f, 0.062f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        for (p in m4Rig.boltCatch) drawPbrPart(p, childMat, weaponProjMat)
+
         // Articulated curved STANAG magazine (pivoted around magwell mouth)
         Matrix.setIdentityM(localMat, 0)
         Matrix.translateM(localMat, 0, anim.magOffX, -0.025f + anim.magOffY, -0.102f + anim.magOffZ)

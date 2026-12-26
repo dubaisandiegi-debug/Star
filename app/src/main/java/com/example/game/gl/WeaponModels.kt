@@ -10,6 +10,7 @@ import kotlin.math.sin
  */
 class M4A1Rig(tex: ProceduralTextures) {
     val receiverBody: List<MeshPart>
+    val boltCatch: List<MeshPart>
     val magazine: List<MeshPart>
     val boltCarrier: MeshPart
     val chargingHandle: MeshPart
@@ -26,9 +27,12 @@ class M4A1Rig(tex: ProceduralTextures) {
 
     init {
         val matParkerized = MaterialDef(0.20f, 0.21f, 0.23f, metallic = 0.84f, roughness = 0.38f, textureId = tex.gunmetal, uvScaleX = 2.5f, uvScaleY = 2.5f, bumpStrength = 0.36f)
-        val matMachinedSteel = MaterialDef(0.32f, 0.34f, 0.37f, metallic = 0.92f, roughness = 0.26f, textureId = tex.gunmetal, uvScaleX = 3f, uvScaleY = 1.5f, bumpStrength = 0.30f)
+        val matMachinedSteel = MaterialDef(0.36f, 0.38f, 0.42f, metallic = 0.92f, roughness = 0.24f, textureId = tex.gunmetal, uvScaleX = 3f, uvScaleY = 1.5f, bumpStrength = 0.28f)
+        val matBrightSteel = MaterialDef(0.54f, 0.57f, 0.62f, metallic = 0.95f, roughness = 0.20f, textureId = tex.gunmetal, uvScaleX = 2f, uvScaleY = 2f, bumpStrength = 0.20f)
         val matBarrelDark = MaterialDef(0.16f, 0.17f, 0.19f, metallic = 0.90f, roughness = 0.30f, textureId = tex.gunmetal, bumpStrength = 0.25f)
         val matPolymer = MaterialDef(0.14f, 0.145f, 0.155f, metallic = 0.06f, roughness = 0.72f, textureId = tex.polymer, uvScaleX = 2.5f, uvScaleY = 2.5f, bumpStrength = 0.42f)
+        val matRubberButton = MaterialDef(0.065f, 0.070f, 0.078f, metallic = 0.02f, roughness = 0.88f, textureId = tex.polymer, uvScaleX = 3f, uvScaleY = 3f, bumpStrength = 0.35f)
+        val matNvButton = MaterialDef(0.16f, 0.44f, 0.24f, metallic = 0.18f, roughness = 0.52f)
         val matCoyoteTan = MaterialDef(0.46f, 0.39f, 0.28f, metallic = 0.10f, roughness = 0.62f, textureId = tex.polymer, bumpStrength = 0.30f)
         val matEotechHood = MaterialDef(0.95f, 0.95f, 0.96f, metallic = 0.55f, roughness = 0.42f, textureId = tex.eotechHood, bumpStrength = 0.24f)
         val matChrome = MaterialDef(0.76f, 0.79f, 0.84f, metallic = 0.96f, roughness = 0.16f, textureId = tex.gunmetal, bumpStrength = 0.18f)
@@ -41,26 +45,23 @@ class M4A1Rig(tex: ProceduralTextures) {
         val matLaserGreen = MaterialDef(0.1f, 0.95f, 0.4f, metallic = 0.2f, roughness = 0.2f, emissive = 2.4f, emissiveR = 0.18f, emissiveG = 1f, emissiveB = 0.42f)
         val matTorchLens = MaterialDef(0.88f, 0.94f, 1.0f, metallic = 0.1f, roughness = 0.1f, emissive = 1.6f, emissiveR = 0.85f, emissiveG = 0.92f, emissiveB = 1.0f)
 
-        // 1. Forged Upper & Lower Receiver + EOTech EXPS3 + Controls
+        // 1. Forged Upper & Lower Receiver + EOTech EXPS3 + KAC Sight Base
         val receiver = MeshBuilder().apply {
-            // Sleek forged upper receiver (chamfered top + slim walls)
             addBox(0f, 0.019f, -0.055f, 0.036f, 0.038f, 0.210f)
             addCylinderZ(0f, 0.036f, -0.158f, 0.048f, 0.0175f, 0.0175f, segments = 16)
-            // Slim lower receiver & beveled magwell
             addBox(0f, -0.014f, -0.042f, 0.034f, 0.032f, 0.182f)
             addBox(0f, -0.038f, -0.102f, 0.038f, 0.030f, 0.070f)
-            // Enhanced curved trigger guard
             addBox(0f, -0.055f, -0.015f, 0.011f, 0.005f, 0.056f)
             addBoxRotatedX(0f, -0.043f, 0.013f, 0.011f, 0.026f, 0.006f, -0.25f)
-            // Sculpted brass deflector & forward assist housing
             addBoxRotatedX(0.022f, 0.018f, -0.004f, 0.011f, 0.016f, 0.020f, 0.3f)
             addCylinderZ(0.024f, 0.016f, 0.016f, 0.050f, 0.0075f, 0.0095f, segments = 10)
-            // Buffer tube castle nut & receiver endplate
             addCylinderZ(0f, 0.015f, 0.048f, 0.068f, 0.020f, 0.020f, segments = 16)
-            // EOTech EXPS3 QD mount
+            // EOTech EXPS3 raised QD riser base
             addBox(0f, 0.055f, -0.095f, 0.044f, 0.011f, 0.084f)
-            // Folded rear KAC backup iron sight
-            addBox(0f, 0.051f, 0.016f, 0.028f, 0.010f, 0.026f)
+            // Folded rear KAC 300m iron sight base
+            addBox(0f, 0.051f, 0.016f, 0.028f, 0.009f, 0.026f)
+            // Rear EOTech EXPS3 angled button housing pad facing shooter
+            addBoxRotatedX(0f, 0.063f, -0.056f, 0.032f, 0.011f, 0.015f, -0.35f)
         }.build()
 
         // Separate EOTech EXPS3 protective hood with yellow laser warning sticker decal
@@ -72,9 +73,8 @@ class M4A1Rig(tex: ProceduralTextures) {
             addCylinderZ(0.023f, 0.064f, -0.106f, -0.090f, 0.005f, 0.005f, segments = 10)
         }.build()
 
-        // 2. Machined Steel Detail Hardware (Picatinny slots, takedown pins, safety selector, bolt catch, flashlight body)
+        // 2. Machined Steel Detail Hardware (Picatinny teeth, selectors, turrets, QD lever, KAC drum, flashlight)
         val steelDetails = MeshBuilder().apply {
-            // Crisp Picatinny rail teeth along upper & RIS II handguard
             var rz = 0.036f
             while (rz > -0.415f) {
                 if (rz > -0.045f || rz < -0.145f) {
@@ -85,16 +85,98 @@ class M4A1Rig(tex: ProceduralTextures) {
                 }
                 rz -= 0.020f
             }
-            // Front & rear takedown pins + safety selector + bolt catch paddle
-            addBox(0f, -0.018f, 0.032f, 0.039f, 0.007f, 0.007f)
-            addBox(0f, -0.022f, -0.062f, 0.039f, 0.007f, 0.007f)
-            addBox(-0.021f, -0.012f, 0.016f, 0.006f, 0.006f, 0.018f) // safety lever
-            addBox(-0.020f, -0.005f, -0.060f, 0.006f, 0.022f, 0.013f) // bolt catch paddle
-            addBox(0.020f, -0.014f, -0.072f, 0.006f, 0.010f, 0.016f) // mag release
+            // Front & rear takedown/pivot pins
+            addBox(0f, -0.018f, 0.032f, 0.041f, 0.0075f, 0.0075f)
+            addBox(0f, -0.022f, -0.062f, 0.041f, 0.0075f, 0.0075f)
+            // Ambidextrous fire selector hubs & levers (SAFE / SEMI / AUTO)
+            addCylinderZ(-0.018f, -0.012f, 0.010f, 0.022f, 0.005f, 0.005f, segments = 10)
+            addBoxRotatedX(-0.022f, -0.012f, 0.021f, 0.0055f, 0.0055f, 0.020f, -0.18f)
+            addBoxRotatedX(0.021f, -0.012f, 0.020f, 0.0050f, 0.0050f, 0.016f, -0.18f)
+            // Serrated mag release button + left catch bar
+            addBox(0.020f, -0.014f, -0.072f, 0.0065f, 0.011f, 0.017f)
+            addBox(-0.019f, -0.014f, -0.072f, 0.004f, 0.007f, 0.018f)
+            // EOTech EXPS3 left QD throw lever + battery cap + right windage/elevation turrets
+            addBox(-0.025f, 0.056f, -0.095f, 0.0055f, 0.009f, 0.034f)
+            addBox(-0.027f, 0.056f, -0.080f, 0.007f, 0.009f, 0.010f)
+            addBox(0.024f, 0.073f, -0.082f, 0.0045f, 0.009f, 0.009f) // elevation turret
+            addBox(0.024f, 0.073f, -0.104f, 0.0045f, 0.009f, 0.009f) // windage turret
+            addCylinderZ(0.022f, 0.068f, -0.156f, -0.132f, 0.0075f, 0.0075f, segments = 12) // battery cap
+            // Folded KAC rear sight knurled elevation drum & peep aperture
+            addCylinderY(0f, 0.055f, 0.061f, 0.012f, 0.0075f, 0.0075f, segments = 12)
+            addBox(0f, 0.057f, 0.024f, 0.012f, 0.007f, 0.008f)
+            // Bolt catch pivot boss housing on left receiver
+            addBox(-0.019f, -0.003f, -0.062f, 0.005f, 0.020f, 0.014f)
             // SureFire Scout tactical flashlight on left rail (-X)
             addCylinderZ(-0.036f, 0.016f, -0.415f, -0.285f, 0.011f, 0.010f, segments = 14)
             addCylinderZ(-0.036f, 0.016f, -0.432f, -0.415f, 0.014f, 0.012f, segments = 14)
+            // Flashlight rear tailcap switch shroud
+            addCylinderZ(-0.036f, 0.016f, -0.286f, -0.270f, 0.0125f, 0.0115f, segments = 12)
         }.build()
+
+        // Bright brushed steel accents (turret faces, anti-walk pins, selector pins, PEQ-15 mode pointer, bolt catch ribs)
+        val brightDetails = MeshBuilder().apply {
+            // Anti-walk hammer & trigger pins on left receiver
+            addBox(0f, -0.022f, -0.028f, 0.037f, 0.0045f, 0.0045f)
+            addBox(0f, -0.022f, -0.048f, 0.037f, 0.0045f, 0.0045f)
+            // Receiver selector stop pins & hub face
+            addBox(-0.020f, -0.006f, 0.008f, 0.004f, 0.0028f, 0.0028f)
+            addBox(-0.020f, -0.005f, 0.016f, 0.004f, 0.0028f, 0.0028f)
+            addBox(-0.020f, -0.006f, 0.024f, 0.004f, 0.0028f, 0.0028f)
+            // EOTech turret adjustment dial caps + QD lock tab
+            addBox(0.0255f, 0.073f, -0.082f, 0.002f, 0.006f, 0.006f)
+            addBox(0.0255f, 0.073f, -0.104f, 0.002f, 0.006f, 0.006f)
+            addBox(-0.0285f, 0.056f, -0.095f, 0.003f, 0.005f, 0.008f)
+            // PEQ-15 top zero turret caps & selector dial pointer ridge
+            addCylinderY(0.014f, 0.046f, 0.049f, -0.378f, 0.0040f, 0.0040f, segments = 10)
+            addCylinderY(0.034f, 0.046f, 0.049f, -0.378f, 0.0040f, 0.0040f, segments = 10)
+            addBox(0.024f, 0.0515f, -0.359f, 0.0028f, 0.0025f, 0.013f) // mode dial pointer
+            // Pressure pad cable clamp screws on top rail
+            addBox(-0.010f, 0.0495f, -0.256f, 0.004f, 0.0025f, 0.004f)
+            addBox(0.010f, 0.0495f, -0.256f, 0.004f, 0.0025f, 0.004f)
+            addBox(-0.010f, 0.0495f, -0.304f, 0.004f, 0.0025f, 0.004f)
+            addBox(0.010f, 0.0495f, -0.304f, 0.004f, 0.0025f, 0.004f)
+        }.build()
+
+        // High-contrast tactile rubber buttons (EOTech Up/Down, PEQ-15 top Fire button, ModButton/TAPS Dual Rail Pad + cable)
+        val rubberButtons = MeshBuilder().apply {
+            // EOTech EXPS3 rear Up (▲) & Down (▼) raised rubberized buttons facing shooter
+            addBoxRotatedX(-0.009f, 0.0665f, -0.055f, 0.0070f, 0.0055f, 0.0085f, -0.35f)
+            addBoxRotatedX(0.009f, 0.0665f, -0.055f, 0.0070f, 0.0055f, 0.0085f, -0.35f)
+            // PEQ-15 large top FIRE activation button (surrounded by guard wings)
+            addCylinderY(0.024f, 0.046f, 0.0515f, -0.334f, 0.0078f, 0.0078f, segments = 14)
+            // PEQ-15 top rotary mode selector dial base
+            addCylinderY(0.024f, 0.046f, 0.0505f, -0.358f, 0.0072f, 0.0072f, segments = 12)
+            // Top-rail Unity TAPS / ModButton Dual Pressure Switch Pad
+            addBox(0f, 0.0495f, -0.280f, 0.023f, 0.0055f, 0.062f)
+            addBox(0f, 0.0535f, -0.268f, 0.015f, 0.0045f, 0.020f) // rear ribbed momentary pad
+            addCylinderY(0f, 0.0515f, 0.0555f, -0.294f, 0.0075f, 0.0075f, segments = 12) // front domed constant button
+            // Pressure switch lead cable routing into PEQ-15 & left Scout light
+            addBox(0.014f, 0.047f, -0.313f, 0.0045f, 0.0045f, 0.024f)
+            addBox(-0.022f, 0.033f, -0.278f, 0.018f, 0.0045f, 0.0045f)
+        }.build()
+
+        // Distinctive green-anodized/rubber NV (Night Vision) button in center of EOTech rear pad
+        val nvButtonMesh = MeshBuilder().apply {
+            addBoxRotatedX(0f, 0.0672f, -0.055f, 0.0065f, 0.0058f, 0.0075f, -0.35f)
+        }.build()
+
+        // Dedicated articulated PING-PONG BOLT CATCH PADDLE (animated during empty reload!)
+        val boltCatchBase = MeshBuilder().apply {
+            // Oversized upper & lower Mil-Spec / Maritime bolt catch paddle on left receiver
+            addBox(-0.0235f, 0.005f, -0.062f, 0.0065f, 0.015f, 0.017f)
+            addBox(-0.0225f, -0.009f, -0.062f, 0.0055f, 0.013f, 0.012f)
+        }.build()
+        val boltCatchRibs = MeshBuilder().apply {
+            // Bright machined serrations & top catch lip so the paddle reads clearly in 1st-person!
+            addBox(-0.0268f, 0.009f, -0.062f, 0.0022f, 0.0032f, 0.014f)
+            addBox(-0.0268f, 0.004f, -0.062f, 0.0022f, 0.0032f, 0.014f)
+            addBox(-0.0268f, -0.001f, -0.062f, 0.0022f, 0.0032f, 0.014f)
+            addBox(-0.0256f, -0.010f, -0.062f, 0.0022f, 0.006f, 0.009f)
+        }.build()
+        boltCatch = listOf(
+            MeshPart(boltCatchBase, matMachinedSteel),
+            MeshPart(boltCatchRibs, matBrightSteel)
+        )
 
         // 3. Daniel Defense RIS II Quad-Rail Handguard
         val handguard = MeshBuilder().apply {
@@ -104,7 +186,7 @@ class M4A1Rig(tex: ProceduralTextures) {
             addBox(0.027f, 0.016f, -0.288f, 0.009f, 0.019f, 0.268f)
             addBox(-0.027f, 0.016f, -0.288f, 0.009f, 0.019f, 0.268f)
             addCylinderZ(0f, 0.016f, -0.168f, -0.145f, 0.030f, 0.030f, segments = 16)
-            // Classic A2 triangle front sight tower (lower-1/3 co-witness below EOTech reticle dot)
+            // Classic A2 triangle front sight tower
             addBox(0f, 0.039f, -0.440f, 0.016f, 0.036f, 0.036f)
             addBoxRotatedX(0f, 0.056f, -0.456f, 0.012f, 0.040f, 0.010f, -0.34f)
             addBox(-0.009f, 0.068f, -0.440f, 0.003f, 0.018f, 0.012f)
@@ -116,10 +198,8 @@ class M4A1Rig(tex: ProceduralTextures) {
         val barrel = MeshBuilder().apply {
             addCylinderZ(0f, 0.015f, 0.066f, 0.275f, 0.0155f, 0.0155f, segments = 16)
             addCylinderZ(0f, 0.014f, -0.545f, -0.155f, 0.0095f, 0.0115f, segments = 16)
-            addCylinderZ(0f, 0.014f, -0.508f, -0.484f, 0.0080f, 0.0080f, segments = 14) // M203 step
-            // Gas block
+            addCylinderZ(0f, 0.014f, -0.508f, -0.484f, 0.0080f, 0.0080f, segments = 14)
             addBox(0f, 0.020f, -0.365f, 0.018f, 0.026f, 0.026f)
-            // Slotted A2 Birdcage Flash Hider (individual prongs!)
             addCylinderZ(0f, 0.014f, -0.558f, -0.542f, 0.0125f, 0.0120f, segments = 14)
             addCylinderZ(0f, 0.014f, -0.598f, -0.586f, 0.0125f, 0.0125f, segments = 14)
             for (i in 0 until 5) {
@@ -132,33 +212,34 @@ class M4A1Rig(tex: ProceduralTextures) {
             addCylinderZ(0f, 0.031f, -0.365f, -0.155f, 0.0028f, 0.0028f, segments = 8)
         }.build()
 
-        // 5. Matte Stippled Polymer Furniture (LMT SOPMOD Stock, Ergonomic Grip, Angled Foregrip)
+        // 5. Matte Stippled Polymer Furniture (LMT SOPMOD Stock, Ergonomic Grip, Stubby Foregrip)
         val polymer = MeshBuilder().apply {
-            // Contoured pistol grip with beavertail
             addBoxRotatedX(0f, -0.086f, 0.032f, 0.026f, 0.102f, 0.040f, 0.36f)
             addBox(0f, -0.036f, 0.042f, 0.026f, 0.018f, 0.024f)
-            // Sleek tactical BCM vertical stubby foregrip
             addBoxRotatedX(0f, -0.062f, -0.312f, 0.026f, 0.086f, 0.034f, -0.14f)
-            // LMT SOPMOD Crane Stock
             addBox(0f, 0.008f, 0.258f, 0.034f, 0.038f, 0.145f)
             addCylinderZ(-0.020f, 0.015f, 0.185f, 0.334f, 0.013f, 0.015f, segments = 12)
             addCylinderZ(0.020f, 0.015f, 0.185f, 0.334f, 0.013f, 0.015f, segments = 12)
             addBoxRotatedX(0f, -0.046f, 0.268f, 0.028f, 0.072f, 0.118f, -0.22f)
             addBox(0f, -0.034f, 0.338f, 0.044f, 0.124f, 0.016f)
-            // Rail switch pad
-            addBox(0f, 0.047f, -0.295f, 0.018f, 0.005f, 0.056f)
         }.build()
 
-        // 6. Coyote Tan PEQ-15 & Rail Covers
+        // 6. Coyote Tan PEQ-15 (with button guard ribs & dual front emitter housings) & Rail Covers
         val coyote = MeshBuilder().apply {
-            addBox(0.024f, 0.036f, -0.352f, 0.034f, 0.021f, 0.084f)
-            addCylinderZ(0.034f, 0.038f, -0.398f, -0.370f, 0.0065f, 0.0065f, segments = 10)
+            addBox(0.024f, 0.036f, -0.352f, 0.036f, 0.021f, 0.084f)
+            // Raised side protective guard ribs around PEQ-15 top fire button
+            addBox(0.011f, 0.0485f, -0.334f, 0.005f, 0.005f, 0.024f)
+            addBox(0.037f, 0.0485f, -0.334f, 0.005f, 0.005f, 0.024f)
+            addCylinderZ(0.034f, 0.038f, -0.398f, -0.370f, 0.0068f, 0.0068f, segments = 10)
+            addCylinderZ(0.015f, 0.038f, -0.398f, -0.370f, 0.0062f, 0.0062f, segments = 10)
             addBox(-0.034f, 0.016f, -0.235f, 0.006f, 0.016f, 0.095f)
             addBox(0.034f, 0.016f, -0.255f, 0.006f, 0.016f, 0.115f)
         }.build()
 
         val peqLens = MeshBuilder().apply {
             addCylinderZ(0.034f, 0.038f, -0.400f, -0.397f, 0.0048f, 0.0048f, segments = 10)
+            // Rear glowing green ARMED status indicator LED facing shooter!
+            addBox(0.024f, 0.0475f, -0.312f, 0.0045f, 0.0032f, 0.0025f)
         }.build()
         val torchLens = MeshBuilder().apply {
             addCylinderZ(-0.036f, 0.016f, -0.434f, -0.431f, 0.011f, 0.011f, segments = 12)
@@ -168,6 +249,9 @@ class M4A1Rig(tex: ProceduralTextures) {
             MeshPart(receiver, matParkerized),
             MeshPart(eotechHoodMesh, matEotechHood),
             MeshPart(steelDetails, matMachinedSteel),
+            MeshPart(brightDetails, matBrightSteel),
+            MeshPart(rubberButtons, matRubberButton),
+            MeshPart(nvButtonMesh, matNvButton),
             MeshPart(handguard, matParkerized),
             MeshPart(barrel, matBarrelDark),
             MeshPart(gasTube, matChrome),
@@ -209,13 +293,14 @@ class M4A1Rig(tex: ProceduralTextures) {
             matChrome
         )
 
-        // 9. Animated T-Charging Handle
+        // 9. Animated T-Charging Handle with serrated left release latch
         chargingHandle = MeshPart(
             MeshBuilder().apply {
                 addBox(0f, 0.040f, 0.028f, 0.011f, 0.006f, 0.062f)
-                addBox(0f, 0.040f, 0.058f, 0.050f, 0.009f, 0.011f)
+                addBox(0f, 0.040f, 0.058f, 0.052f, 0.009f, 0.012f)
+                addBox(-0.023f, 0.040f, 0.050f, 0.009f, 0.008f, 0.018f) // tactile left latch
             }.build(),
-            matParkerized
+            matMachinedSteel
         )
 
         // 10. Hinged Dust Cover
@@ -255,11 +340,9 @@ class M4A1Rig(tex: ProceduralTextures) {
         // 13. Sculpted Gloved Right Hand + Segmented Fingers
         val rPalm = MeshBuilder().apply {
             addBoxRotatedX(0.008f, -0.078f, 0.036f, 0.040f, 0.056f, 0.064f, 0.36f)
-            // 3 curved fingers wrapping front of pistol grip
             for (fi in 0..2) {
                 addCylinderZ(0f, -0.072f - fi * 0.014f, -0.004f, 0.022f, 0.0068f, 0.0068f, segments = 8)
             }
-            // Trigger finger resting on trigger
             addCylinderZ(-0.016f, -0.042f, -0.014f, 0.026f, 0.0062f, 0.0065f, segments = 8)
         }.build()
         val rKnuck = MeshBuilder().apply {
@@ -281,11 +364,9 @@ class M4A1Rig(tex: ProceduralTextures) {
         // 14. Sculpted Gloved Left Hand (C-clamp thumb over bore + segmented fingers + chronograph watch)
         val lPalm = MeshBuilder().apply {
             addBox(-0.010f, -0.060f, -0.308f, 0.040f, 0.048f, 0.058f)
-            // Segmented curved fingers around stubby foregrip
             for (fi in 0..2) {
                 addBox(0.012f, -0.044f - fi * 0.014f, -0.312f, 0.024f, 0.011f, 0.036f)
             }
-            // Ergonomic C-clamp thumb high on left rail
             addCylinderZ(-0.030f, -0.006f, -0.345f, -0.295f, 0.0085f, 0.0095f, segments = 10)
         }.build()
         val lKnuck = MeshBuilder().apply {
@@ -311,6 +392,7 @@ class M4A1Rig(tex: ProceduralTextures) {
 
     fun release() {
         receiverBody.forEach { it.release() }
+        boltCatch.forEach { it.release() }
         magazine.forEach { it.release() }
         boltCarrier.release()
         chargingHandle.release()
@@ -335,6 +417,7 @@ class UspsRig(tex: ProceduralTextures) {
     init {
         val matPolymer = MaterialDef(0.11f, 0.115f, 0.13f, metallic = 0.08f, roughness = 0.72f, textureId = tex.polymer, bumpStrength = 0.4f)
         val matSlide = MaterialDef(0.24f, 0.26f, 0.30f, metallic = 0.92f, roughness = 0.26f, textureId = tex.gunmetal, bumpStrength = 0.28f)
+        val matSteelCtrl = MaterialDef(0.42f, 0.45f, 0.50f, metallic = 0.94f, roughness = 0.22f, textureId = tex.gunmetal, bumpStrength = 0.20f)
         val matSupp = MaterialDef(0.10f, 0.11f, 0.12f, metallic = 0.80f, roughness = 0.40f, textureId = tex.gunmetal, bumpStrength = 0.25f)
         val matTritium = MaterialDef(0.2f, 1.0f, 0.55f, emissive = 2.4f, emissiveR = 0.15f, emissiveG = 1.0f, emissiveB = 0.48f)
         val matBrass = MaterialDef(0.86f, 0.66f, 0.22f, metallic = 0.96f, roughness = 0.20f)
@@ -350,12 +433,21 @@ class UspsRig(tex: ProceduralTextures) {
             addBox(0f, -0.018f, -0.148f, 0.024f, 0.016f, 0.056f)
         }.build()
 
+        // Tactical pistol frame controls (safety/decocker, extended slide release, takedown pin, mag paddle, trigger)
+        val frameControls = MeshBuilder().apply {
+            addBox(-0.016f, 0.006f, 0.000f, 0.0055f, 0.014f, 0.022f) // thumb safety / decocker lever
+            addBox(-0.016f, 0.009f, -0.060f, 0.0045f, 0.008f, 0.028f) // extended slide stop lever
+            addBox(0f, 0.005f, -0.064f, 0.033f, 0.005f, 0.005f) // takedown pin
+            addBox(-0.015f, -0.022f, -0.042f, 0.005f, 0.007f, 0.014f) // paddle mag release
+            addBoxRotatedX(0f, -0.022f, -0.062f, 0.005f, 0.020f, 0.006f, -0.25f) // curved trigger
+        }.build()
+
         val suppMesh = MeshBuilder().apply {
             addCylinderZ(0f, 0.024f, -0.405f, -0.192f, 0.0155f, 0.0155f, segments = 18)
             addCylinderZ(0f, 0.024f, -0.215f, -0.192f, 0.0175f, 0.0175f, segments = 16)
         }.build()
 
-        frame = listOf(MeshPart(frameMesh, matPolymer), MeshPart(suppMesh, matSupp))
+        frame = listOf(MeshPart(frameMesh, matPolymer), MeshPart(frameControls, matSteelCtrl), MeshPart(suppMesh, matSupp))
 
         val slideMesh = MeshBuilder().apply {
             addBox(0f, 0.026f, -0.090f, 0.027f, 0.027f, 0.205f)
@@ -365,6 +457,9 @@ class UspsRig(tex: ProceduralTextures) {
                 addBox(-0.0145f, 0.026f, sz, 0.002f, 0.021f, 0.005f)
                 sz -= 0.011f
             }
+            // Rear hammer + extractor bar + suppressor-height iron sights
+            addBox(0f, 0.018f, 0.014f, 0.006f, 0.014f, 0.010f)
+            addBox(0.014f, 0.030f, -0.088f, 0.003f, 0.006f, 0.032f)
             addBox(-0.009f, 0.045f, 0.002f, 0.005f, 0.010f, 0.010f)
             addBox(0.009f, 0.045f, 0.002f, 0.005f, 0.010f, 0.010f)
             addBox(0f, 0.045f, -0.184f, 0.0045f, 0.010f, 0.009f)

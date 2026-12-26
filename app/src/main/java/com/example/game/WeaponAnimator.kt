@@ -24,6 +24,7 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
     var magOffX = 0f; var magOffY = 0f; var magOffZ = 0f
     var magRotX = 0f; var magRotY = 0f; var magRotZ = 0f
     var boltOffZ = 0f
+    var boltCatchPress = 0f // negative = protruding while locked back, positive = depressed on slap
     var handleOffZ = 0f
     var dustCoverOpen = 0f // 0 closed -> 1 flipped open
     var triggerPull = 0f
@@ -142,40 +143,40 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
     }
 
     fun triggerShotRecoil(weapon: WeaponType, suppressed: Boolean) {
-        val adsMul = if (adsBlend > 0.5f) 0.54f else 1.0f
-        val supMul = if (suppressed) 0.78f else 1.0f
+        val adsMul = if (adsBlend > 0.5f) 0.56f else 1.0f
+        val supMul = if (suppressed) 0.80f else 1.0f
         when (weapon) {
             WeaponType.M4A1 -> {
                 m4DustOpen = true
-                spKickZ[1] += 0.50f * adsMul * supMul
-                spKickP[1] += 38f * adsMul * supMul
-                val horiz = (Random.nextFloat() * 2f - 1f) * 0.90f * adsMul
-                spKickR[1] += horiz * 24f
-                spKickY[1] += horiz * 10f
+                spKickZ[1] += 1.15f * adsMul * supMul
+                spKickP[1] += 96f * adsMul * supMul
+                val horiz = (Random.nextFloat() * 2f - 1f) * 1.0f * adsMul
+                spKickR[1] += -12f * adsMul * supMul + horiz * 44f
+                spKickY[1] += horiz * 18f
                 boltCycle = 1f
                 triggerPull = 1f
-                recoilCamTargetP = (recoilCamTargetP + 0.68f * adsMul * supMul).coerceAtMost(6.5f)
-                recoilCamTargetY = Math3D.clamp(recoilCamTargetY + (Random.nextFloat() * 2f - 1f) * 0.24f * adsMul, -2.5f, 2.5f)
-                spCamImpP[1] += 9.5f * adsMul * supMul
-                spCamImpR[1] += horiz * 8f
-                shakeEnergy = (shakeEnergy + 0.36f * supMul).coerceAtMost(0.85f)
-                camFovOffset = (camFovOffset + 0.72f * supMul).coerceAtMost(2.2f)
-                autoFireZoom = (autoFireZoom + 0.55f).coerceAtMost(2.4f)
+                recoilCamTargetP = (recoilCamTargetP + 1.32f * adsMul * supMul).coerceAtMost(9.8f)
+                recoilCamTargetY = Math3D.clamp(recoilCamTargetY + (Random.nextFloat() * 2f - 1f) * 0.36f * adsMul, -3.5f, 3.5f)
+                spCamImpP[1] += 20.5f * adsMul * supMul
+                spCamImpR[1] += horiz * 15f
+                shakeEnergy = (shakeEnergy + 0.62f * supMul).coerceAtMost(1.35f)
+                camFovOffset = (camFovOffset + 1.45f * supMul).coerceAtMost(3.8f)
+                autoFireZoom = (autoFireZoom + 0.65f).coerceAtMost(2.6f)
             }
             WeaponType.USPS -> {
-                spKickZ[1] += 0.44f * adsMul
-                spKickP[1] += 54f * adsMul
+                spKickZ[1] += 0.92f * adsMul
+                spKickP[1] += 124f * adsMul
                 val horiz = (Random.nextFloat() * 2f - 1f) * 1.0f * adsMul
-                spKickR[1] += horiz * 28f
+                spKickR[1] += horiz * 48f
                 boltCycle = 1f
                 triggerPull = 1f
-                recoilCamTargetP = (recoilCamTargetP + 0.56f * adsMul).coerceAtMost(5.5f)
-                recoilCamTargetY = Math3D.clamp(recoilCamTargetY + (Random.nextFloat() * 2f - 1f) * 0.18f * adsMul, -2.0f, 2.0f)
-                spCamImpP[1] += 9.0f * adsMul
-                spCamImpR[1] += horiz * 7f
-                shakeEnergy = (shakeEnergy + 0.26f).coerceAtMost(0.65f)
-                camFovOffset = (camFovOffset + 0.50f).coerceAtMost(1.8f)
-                autoFireZoom = (autoFireZoom + 0.42f).coerceAtMost(1.8f)
+                recoilCamTargetP = (recoilCamTargetP + 1.10f * adsMul).coerceAtMost(8.0f)
+                recoilCamTargetY = Math3D.clamp(recoilCamTargetY + (Random.nextFloat() * 2f - 1f) * 0.26f * adsMul, -2.5f, 2.5f)
+                spCamImpP[1] += 17.5f * adsMul
+                spCamImpR[1] += horiz * 13f
+                shakeEnergy = (shakeEnergy + 0.45f).coerceAtMost(1.0f)
+                camFovOffset = (camFovOffset + 1.05f).coerceAtMost(2.8f)
+                autoFireZoom = (autoFireZoom + 0.50f).coerceAtMost(2.0f)
             }
             WeaponType.KARAMBIT -> {
                 slashTime = 0f
@@ -291,21 +292,21 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         val breatheY = (cos(idleTime * 1.42f) * 0.7f + sin(idleTime * 2.33f + 0.6f) * 0.3f) * 0.0028f * brScale
         val breatheR = sin(idleTime * 0.67f + 0.4f) * 0.35f * brScale
 
-        // Step mass-spring-damper recoil oscillators (natural overshoot & settle!)
-        Math3D.springStep(spKickZ, 0f, 235f, 23f, dt)
-        Math3D.springStep(spKickP, 0f, 210f, 20.5f, dt)
-        Math3D.springStep(spKickY, 0f, 195f, 19f, dt)
-        Math3D.springStep(spKickR, 0f, 190f, 18.5f, dt)
+        // Step mass-spring-damper recoil oscillators (weighty kick & natural settle!)
+        Math3D.springStep(spKickZ, 0f, 205f, 19.5f, dt)
+        Math3D.springStep(spKickP, 0f, 185f, 17.5f, dt)
+        Math3D.springStep(spKickY, 0f, 185f, 18f, dt)
+        Math3D.springStep(spKickR, 0f, 180f, 17.5f, dt)
 
         // Camera damped impulse & organic harmonic shake (zero random frame static!)
-        Math3D.springStep(spCamImpP, 0f, 180f, 19f, dt)
-        Math3D.springStep(spCamImpY, 0f, 175f, 18.5f, dt)
-        Math3D.springStep(spCamImpR, 0f, 165f, 18f, dt)
+        Math3D.springStep(spCamImpP, 0f, 175f, 18f, dt)
+        Math3D.springStep(spCamImpY, 0f, 170f, 18f, dt)
+        Math3D.springStep(spCamImpR, 0f, 160f, 17.5f, dt)
 
         boltCycle = Math3D.expDecay(boltCycle, 0f, 22f, dt)
         triggerPull = Math3D.expDecay(triggerPull, 0f, 26f, dt)
-        shakeEnergy = Math3D.expDecay(shakeEnergy, 0f, 12.5f, dt)
-        camFovOffset = Math3D.expDecay(camFovOffset, 0f, 14f, dt)
+        shakeEnergy = Math3D.expDecay(shakeEnergy, 0f, 11.5f, dt)
+        camFovOffset = Math3D.expDecay(camFovOffset, 0f, 13f, dt)
         headshotZoom = Math3D.expDecay(headshotZoom, 0f, 8.5f, dt)
         autoFireZoom = Math3D.expDecay(autoFireZoom, 0f, 6.2f, dt)
 
@@ -313,12 +314,12 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         val recLag = 20f
         camRecoilPitch = Math3D.expDecay(camRecoilPitch, recoilCamTargetP, recLag, dt) + spCamImpP[0]
         camRecoilYaw = Math3D.expDecay(camRecoilYaw, recoilCamTargetY, recLag, dt) + spCamImpY[0]
-        recoilCamTargetP = Math3D.expDecay(recoilCamTargetP, 0f, 7.6f, dt)
-        recoilCamTargetY = Math3D.expDecay(recoilCamTargetY, 0f, 8.4f, dt)
+        recoilCamTargetP = Math3D.expDecay(recoilCamTargetP, 0f, 6.4f, dt)
+        recoilCamTargetY = Math3D.expDecay(recoilCamTargetY, 0f, 7.6f, dt)
 
         // Multi-frequency damped camera impulse shake (replaces harsh random jitter!)
-        val shX = (sin(shakePhase * 1.13f) * 0.65f + cos(shakePhase * 2.41f) * 0.35f) * shakeEnergy * 0.007f
-        val shY = (cos(shakePhase * 1.47f) * 0.7f + sin(shakePhase * 2.89f) * 0.3f) * shakeEnergy * 0.008f
+        val shX = (sin(shakePhase * 1.13f) * 0.65f + cos(shakePhase * 2.41f) * 0.35f) * shakeEnergy * 0.011f
+        val shY = (cos(shakePhase * 1.47f) * 0.7f + sin(shakePhase * 2.89f) * 0.3f) * shakeEnergy * 0.012f
         val camBobY = (stepRaw * 0.5f + sin(walkCycle * 2f) * 0.12f) * 0.011f * moveBlend * (1f - adsBlend * 0.7f)
         val camBobR = cos(walkCycle * 0.5f) * 0.24f * moveBlend * (1f - adsBlend * 0.7f)
         camShakeX = shX + bobX * 0.25f
@@ -368,6 +369,7 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         // Reset articulated sub-parts
         magOffX = 0f; magOffY = 0f; magOffZ = 0f; magRotX = 0f; magRotY = 0f; magRotZ = 0f
         boltOffZ = if (weapon == WeaponType.M4A1 && boltLockedBack) 0.062f else boltCycle * 0.052f
+        boltCatchPress = if (weapon == WeaponType.M4A1 && boltLockedBack) -0.45f else 0f
         slideOffZ = if (weapon == WeaponType.USPS && slideLockedBack) 0.050f else boltCycle * 0.048f
         handleOffZ = 0f
         dustCoverOpen = if (weapon == WeaponType.M4A1 && m4DustOpen) 1f else 0f
@@ -511,12 +513,12 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             if (t >= 1f) slashTime = -1f
         }
 
-        // Final weapon transform with clamped inertia sway, smooth bob, organic breathing & recoil!
+        // Final weapon transform with clamped inertia sway, smooth bob, organic breathing & weighty upward recoil!
         val swayScale = 1f - adsBlend * 0.78f
         val sx = Math3D.clamp(spSwayX[0], -0.016f, 0.016f)
         val sy = Math3D.clamp(spSwayY[0], -0.012f, 0.012f)
         posX = bx + bobX + breatheX + sx * swayScale
-        posY = by + bobY + breatheY + sy * swayScale + spCrouchDip[0] * 0.015f - spKickZ[0] * 0.032f
+        posY = by + bobY + breatheY + sy * swayScale + spCrouchDip[0] * 0.015f + spKickZ[0] * 0.020f + spKickP[0] * 0.0007f
         posZ = bz + bobZ + spKickZ[0]
         rotX = brx + spKickP[0] + sy * 52f * swayScale + breatheR * 0.35f
         rotY = bry + spKickY[0] + sx * -65f * swayScale
@@ -573,18 +575,22 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             spCamImpR[1] -= 12f
             shakeEnergy = (shakeEnergy + 0.45f).coerceAtMost(1.2f)
         }
+        // Physical ping-pong bolt catch depression right as the left hand strikes!
+        if (t in 0.74f..0.83f) {
+            boltCatchPress = Math3D.bellCurve((t - 0.74f) / 0.09f) * 1.15f
+        }
         // Bolt catch slap releases the locked-back chrome BCG sharply home!
         if (t >= 0.76f && !reloadBoltPlayed) {
             reloadBoltPlayed = true
             boltLockedBack = false
             boltCycle = 0.85f // quick forward slam follow-through
             soundEngine.playBoltRack()
-            spKickZ[1] += 0.58f
-            spKickP[1] += 42f
-            spKickR[1] -= 34f
-            spCamImpP[1] += 16f
-            spCamImpR[1] -= 14f
-            shakeEnergy = (shakeEnergy + 0.55f).coerceAtMost(1.3f)
+            spKickZ[1] += 0.68f
+            spKickP[1] += 48f
+            spKickR[1] -= 36f
+            spCamImpP[1] += 18f
+            spCamImpR[1] -= 15f
+            shakeEnergy = (shakeEnergy + 0.60f).coerceAtMost(1.35f)
         }
     }
 
@@ -660,9 +666,10 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             0.38f, -0.042f,  0.008f,  0.042f,  16f, -20f,  39f,
             0.50f, -0.040f,  0.014f,  0.040f,  18f, -22f,  40f,
             0.64f, -0.044f,  0.002f,  0.044f,  15f, -21f,  36f,
-            0.70f, -0.046f,  0.026f,  0.036f,   9f, -20f,  31f, // Firm magwell seat impulse!
-            0.78f, -0.038f,  0.008f,  0.034f,  11f, -18f,  26f,
-            0.91f, -0.008f, -0.004f,  0.004f,   1f,   2f,  -3f, // Natural overshoot settle
+            0.70f, -0.046f,  0.028f,  0.036f,   9f, -20f,  31f, // Firm magwell seat impulse!
+            0.76f, -0.040f,  0.032f,  0.034f,  10f, -18f,  28f, // Crisp baseplate palm smack!
+            0.83f, -0.032f,  0.008f,  0.030f,   9f, -14f,  22f,
+            0.92f, -0.008f, -0.004f,  0.004f,   1f,   2f,  -3f, // Natural overshoot settle
             1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
         )
         private val M4_TAC_MAG = floatArrayOf(
@@ -685,13 +692,14 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             0.60f, -0.008f, -0.172f,  0.222f,   0f, -2f,  -2f,
             0.64f,  0.006f, -0.118f,  0.210f,  10f, -5f,  -6f,
             0.69f,  0.010f, -0.066f,  0.204f,  18f, -6f,  -8f, // Locks mag in
-            0.73f,  0.010f, -0.092f,  0.206f,  12f, -5f,  -6f, // Quick tug/seat tap
-            0.77f,  0.008f, -0.068f,  0.204f,  15f, -5f,  -6f,
-            0.90f, -0.004f,  0.004f, -0.008f,  -2f,  1f,   2f, // Overshoot return to foregrip
+            0.73f,  0.010f, -0.112f,  0.204f,  10f, -5f,  -6f, // Pull hand slightly below baseplate
+            0.77f,  0.010f, -0.068f,  0.204f,  20f, -5f,  -6f, // Firm upward palm slap on baseplate!
+            0.82f,  0.006f, -0.095f,  0.195f,  10f, -4f,  -5f,
+            0.91f, -0.004f,  0.004f, -0.008f,  -2f,  1f,   2f, // Overshoot return to foregrip
             1.00f,  0.000f,  0.000f,  0.000f,   0f,  0f,   0f
         )
 
-        // M4A1 Empty Reload: adds crisp left-side BOLT CATCH SLAP (zero clipping through EOTech!)
+        // M4A1 Empty Reload: presents bright left-receiver bolt catch cleanly & slaps it home!
         private val M4_EMP_WEAPON = floatArrayOf(
             0.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f,
             0.12f, -0.044f, -0.016f,  0.046f,  10f, -20f,  35f,
@@ -700,10 +708,10 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             0.41f, -0.040f,  0.014f,  0.040f,  18f, -22f,  41f,
             0.52f, -0.046f,  0.000f,  0.044f,  15f, -21f,  36f,
             0.57f, -0.046f,  0.028f,  0.036f,   8f, -19f,  30f, // Hard magwell seat!
-            0.66f, -0.032f,  0.006f,  0.032f,   6f, -13f,  23f, // Present left receiver bolt catch
-            0.74f, -0.028f,  0.004f,  0.034f,   5f, -11f,  21f, // Anticipation hover
-            0.77f, -0.016f, -0.008f,  0.048f,   1f,  -8f,  16f, // Bolt catch slap recoil!
-            0.84f, -0.018f, -0.004f,  0.028f,   4f,  -9f,  14f,
+            0.65f, -0.018f,  0.016f,  0.046f,   6f, -27f,  34f, // Tilt left receiver & bolt catch toward camera!
+            0.73f, -0.016f,  0.014f,  0.048f,   5f, -25f,  32f, // Clear view of protruding paddle before slap
+            0.77f,  0.002f,  0.002f,  0.056f,   2f, -14f,  20f, // Bolt catch slap impact + bolt slam kick!
+            0.84f, -0.012f,  0.000f,  0.032f,   3f, -10f,  14f,
             0.93f, -0.006f, -0.003f,  0.004f,   1f,   2f,  -3f, // Shoulder settle overshoot
             1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
         )
@@ -728,11 +736,11 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             0.53f,  0.006f, -0.118f,  0.210f,  10f,  -5f,  -6f,
             0.56f,  0.010f, -0.066f,  0.204f,  18f,  -6f,  -8f,
             0.61f,  0.010f, -0.088f,  0.206f,  12f,  -5f,  -6f,
-            0.68f, -0.056f,  0.022f,  0.236f,   6f, -16f, -34f, // Swing OUT around left side
-            0.73f, -0.052f,  0.054f,  0.246f,   4f, -14f, -36f, // Hover cleanly beside bolt catch!
-            0.76f, -0.018f,  0.054f,  0.248f,   8f,  -6f, -22f, // Sharp slap into bolt catch paddle!
-            0.81f, -0.044f,  0.046f,  0.225f,   4f,  -8f, -24f, // Rebound off paddle
-            0.93f, -0.004f,  0.004f, -0.008f,  -2f,   1f,   2f, // Return cleanly along rail
+            0.67f, -0.072f,  0.022f,  0.238f,   6f, -16f, -38f, // Swing WIDE left clear of EOTech
+            0.73f, -0.074f,  0.056f,  0.246f,   6f, -16f, -40f, // Open-palm windup visibly beside bolt catch!
+            0.77f, -0.016f,  0.056f,  0.246f,  10f,  -6f, -20f, // Crisp palm slap squarely onto bolt catch paddle!
+            0.82f, -0.054f,  0.046f,  0.220f,   4f,  -8f, -26f, // Clean rebound off paddle
+            0.93f, -0.004f,  0.004f, -0.008f,  -2f,   1f,   2f, // Return cleanly to foregrip
             1.00f,  0.000f,  0.000f,  0.000f,   0f,   0f,   0f
         )
 
