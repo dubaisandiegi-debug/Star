@@ -20,14 +20,21 @@ class TacticalTarget(
     var peekX: Float, var peekZ: Float,
     var patrolSpeed: Float,
     var phaseOffset: Float,
+    var nodeIdx: Int = 0,
     var hp: Float = 1f,
     var maxHp: Float = 1f,
     var alive: Boolean = true,
     var yaw: Float = 0f,
     var walkCycle: Float = 0f,
+    var moveSpeedRatio: Float = 0f,
     var aimWeight: Float = 0.2f,
-    var crouch: Float = 0.72f,
-    // AI states: 0 = HIDE in cover, 1 = PEEK out & engage, 2 = RETREAT back to cover
+    var crouch: Float = 0.85f,
+    var leanRoll: Float = 0f,
+    var targetLeanRoll: Float = 0f,
+    var torsoLean: Float = 8f,
+    var recoilKick: Float = 0f,
+    var peekCount: Int = 0,
+    // AI states: 0 = HIDE in cover, 1 = PEEK out & lean/shoot, 2 = DUCK back to cover, 3 = FLANK to neighbor cover node
     var aiState: Int = 0,
     var stateTimer: Float = 1.4f,
     var burstLeft: Int = 0,
@@ -95,11 +102,11 @@ class GameEngine(context: Context) {
     private val _hudState = MutableStateFlow(HudSnapshot(bestScore = prefs.getInt("best_score", 0)))
     val hudState: StateFlow<HudSnapshot> = _hudState.asStateFlow()
 
-    // Player state (spawns in courtyard looking straight at the house front entrance!)
+    // Player state (spawns in enlarged south courtyard behind tactical crate looking toward the compound!)
     var playerX = 0f
     var playerY = 1.65f
-    var playerZ = 6.2f
-    var yaw = 0f      // 0 faces -Z into the house
+    var playerZ = 13.5f
+    var yaw = 0f      // 0 faces -Z into the compound
     var pitch = 0f
     var playerHp = 100f
     var damageFlash = 0f
@@ -205,32 +212,60 @@ class GameEngine(context: Context) {
         worldColliders = colliders
     }
 
-    private data class CoverSpot(val cx: Float, val cz: Float, val px: Float, val pz: Float, val spd: Float)
-
-    // 8 verified interior/rear cover-and-peek anchors — NONE visible from player spawn (0, 1.65, 6.2)
-    private val houseSpots = listOf(
-        CoverSpot(-3.5f, -0.7f, -5.4f, -1.1f, 2.35f),   // Living Room front brick pier -> front-left window
-        CoverSpot(-4.1f, -6.4f, -1.5f, -4.1f, 2.55f),   // Living Room hallway wall -> center archway
-        CoverSpot(3.5f, -0.7f, 5.4f, -0.4f, 2.35f),     // Kitchen front brick pier -> front-right window
-        CoverSpot(4.0f, -7.2f, 1.5f, -4.1f, 2.55f),     // Kitchen hallway wall -> right archway
-        CoverSpot(-7.6f, -11.4f, -5.9f, -10.3f, 2.45f), // Master Bedroom cross-wall -> bedroom doorway
-        CoverSpot(-3.9f, -16.8f, -1.4f, -13.7f, 2.50f), // Bedroom rear hallway wall -> rear archway
-        CoverSpot(7.6f, -11.4f, 5.9f, -10.3f, 2.45f),   // Rear Den cross-wall -> den doorway
-        CoverSpot(2.3f, -22.2f, 0.0f, -22.0f, 2.40f)    // Back Patio exterior brick -> rear door flank
+    private data class CoverNode(
+        val cx: Float, val cz: Float,
+        val px: Float, val pz: Float,
+        val spd: Float,
+        val neighbors: IntArray
     )
+
+    // 16 interconnected cover & flanking nodes (verified 0-collision peeks & transitions, all hidden from spawn)
+    private val coverNodes = listOf(
+        CoverNode(-5.2f, 0.8f, -7.2f, 0.8f, 2.55f, intArrayOf(1)),            // 0: Living Room front pier -> left window
+        CoverNode(-5.2f, -6.4f, -2.2f, -6.4f, 2.75f, intArrayOf(0, 6)),       // 1: Living Room arch -> grand corridor
+        CoverNode(-12.8f, -10.2f, -13.2f, -7.8f, 2.70f, intArrayOf(10)),      // 2: Left breach corner -> side breach door
+        CoverNode(5.2f, 0.8f, 7.2f, 0.8f, 2.55f, intArrayOf(4)),              // 3: Kitchen front pier -> right window
+        CoverNode(5.2f, -6.4f, 2.2f, -6.4f, 2.75f, intArrayOf(3, 8)),         // 4: Kitchen arch -> grand corridor
+        CoverNode(12.4f, -9.8f, 12.4f, -7.8f, 2.70f, intArrayOf(8, 12)),      // 5: Right breach corner -> side breach door
+        CoverNode(-8.8f, -16.2f, -8.8f, -12.8f, 2.65f, intArrayOf(1, 7)),     // 6: Bedroom crosswall -> left doorway
+        CoverNode(-5.0f, -21.4f, -2.2f, -21.4f, 2.70f, intArrayOf(6, 9)),     // 7: Bedroom rear arch -> rear corridor
+        CoverNode(8.8f, -16.2f, 8.8f, -12.8f, 2.65f, intArrayOf(4, 5, 9)),    // 8: Den crosswall -> right doorway
+        CoverNode(5.0f, -21.4f, 2.2f, -21.4f, 2.70f, intArrayOf(7, 8)),       // 9: Den rear arch -> rear corridor
+        CoverNode(-16.4f, -8.4f, -14.5f, -8.4f, 2.85f, intArrayOf(2, 11)),    // 10: Left Alley breach cover -> doorway peek
+        CoverNode(-16.4f, -17.6f, -16.4f, -13.6f, 2.95f, intArrayOf(10, 14)), // 11: Left Alley mid crate -> advance peek
+        CoverNode(16.4f, -8.4f, 14.5f, -8.4f, 2.85f, intArrayOf(5, 13)),      // 12: Right Alley breach cover -> doorway peek
+        CoverNode(16.4f, -17.6f, 16.4f, -13.6f, 2.95f, intArrayOf(12)),       // 13: Right Alley mid crate -> advance peek
+        CoverNode(-16.4f, -31.8f, -16.4f, -26.8f, 2.90f, intArrayOf(11, 15)), // 14: Left Alley rear crate -> alley flank
+        CoverNode(-14.2f, -40.6f, -14.2f, -37.2f, 2.80f, intArrayOf(14))      // 15: Rear courtyard cargo crate -> flank peek
+    )
+
+    private fun computeLeanRollForTarget(t: TacticalTarget, targetX: Float, targetZ: Float): Float {
+        val fx = targetX - t.coverX
+        val fz = targetZ - t.coverZ
+        val len = sqrt(fx * fx + fz * fz).coerceAtLeast(0.01f)
+        // Enemy local +X right vector when facing (fx, fz) is (fz/len, -fx/len)
+        val rx = fz / len
+        val rz = -fx / len
+        val px = t.peekX - t.coverX
+        val pz = t.peekZ - t.coverZ
+        val dot = px * rx + pz * rz
+        return if (dot >= 0f) -16f else 16f
+    }
 
     private fun setupHouseEnemies(waveNum: Int = 1) {
         targets.clear()
-        val desiredCount = minOf(5 + waveNum, houseSpots.size)
-        // Prefer spots hidden from player's current position so enemies NEVER pop in right in front of the player!
-        val ordered = houseSpots.sortedBy { s ->
+        val desiredCount = minOf(6 + waveNum, coverNodes.size - 2)
+        // Spawn strictly on cover nodes hidden from player's current position (never in front of player!)
+        val candidateIndices = coverNodes.indices.sortedBy { i ->
+            val s = coverNodes[i]
             val hidden = !hasLineOfSight(s.cx, 1.48f, s.cz, playerX, playerY - 0.12f, playerZ)
             val dx = s.cx - playerX; val dz = s.cz - playerZ
             val dist = sqrt(dx * dx + dz * dz)
-            (if (hidden) 0f else 100f) - dist
+            (if (hidden) 0f else 1000f) - dist
         }
-        val selected = ordered.take(desiredCount).shuffled()
-        selected.forEachIndexed { idx, s ->
+        val selected = candidateIndices.take(desiredCount).shuffled()
+        selected.forEachIndexed { idx, nodeIdx ->
+            val s = coverNodes[nodeIdx]
             val faceAngle = atan2(playerX - s.cx, playerZ - s.cz) * 57.29578f
             targets.add(
                 TacticalTarget(
@@ -239,9 +274,11 @@ class GameEngine(context: Context) {
                     peekX = s.px, peekZ = s.pz,
                     patrolSpeed = s.spd,
                     phaseOffset = idx * 0.9f,
+                    nodeIdx = nodeIdx,
                     hp = 1f, maxHp = 1f,
                     yaw = faceAngle,
-                    crouch = 0.72f,
+                    crouch = 0.86f,
+                    torsoLean = 8f,
                     aiState = 0,
                     stateTimer = 0.9f + idx * 0.55f + Random.nextFloat() * 0.8f,
                     losTimer = idx * 0.015f
@@ -249,8 +286,8 @@ class GameEngine(context: Context) {
             )
         }
         if (drums.isEmpty()) {
-            drums.add(HazardDrum(-7.6f, 2.6f))
-            drums.add(HazardDrum(7.4f, -22.2f))
+            drums.add(HazardDrum(-11.5f, 5.0f))
+            drums.add(HazardDrum(11.5f, -35.0f))
         } else {
             drums.forEach { it.alive = true; it.respawnTimer = 0f }
         }
@@ -258,7 +295,7 @@ class GameEngine(context: Context) {
 
     fun startGame() {
         phase = GamePhase.PLAYING
-        playerX = 0f; playerZ = 6.2f; playerY = 1.65f
+        playerX = 0f; playerZ = 13.5f; playerY = 1.65f
         yaw = 0f; pitch = 0f
         playerHp = 100f; damageFlash = 0f; timeSinceHit = 5f
         score = 0; wave = 1; waveClearTimer = 0f; waveTransitionPending = false
@@ -642,7 +679,7 @@ class GameEngine(context: Context) {
     }
 
     private fun performBulletRaycast(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float, weapon: WeaponType) {
-        var bestDist = 60f
+        var bestDist = 105f
         var hitKind = 0 // 0 none, 1 wall, 2 enemy body, 3 enemy head, 5 drum
         var hitTarget: TacticalTarget? = null
         var hitDrum: HazardDrum? = null
@@ -665,17 +702,26 @@ class GameEngine(context: Context) {
             }
         }
 
-        // Humanoid head sphere + full standing/crouched torso/legs AABB (1-shot kill everywhere!)
+        // Articulated Humanoid head sphere & crouched/leaning body AABB (1-shot lethal elimination!)
         for (t in targets) {
             if (!t.alive) continue
-            val crouchOff = t.crouch * 0.26f
-            val headY = 1.60f - crouchOff
-            val hd = Math3D.intersectRaySphere(ox, oy, oz, dx, dy, dz, t.x, headY, t.z, 0.19f, bestDist)
+            val crouchDrop = t.crouch * 0.34f
+            val yRad = t.yaw * Math3D.DEG_TO_RAD
+            val rx = cos(yRad); val rz = -sin(yRad)
+            val leanShift = -sin(t.leanRoll * Math3D.DEG_TO_RAD) * 0.44f
+            val headX = t.x + rx * leanShift
+            val headY = 1.60f - crouchDrop
+            val headZ = t.z + rz * leanShift
+            val hd = Math3D.intersectRaySphere(ox, oy, oz, dx, dy, dz, headX, headY, headZ, 0.20f, bestDist)
             if (hd in 0f..bestDist) {
                 bestDist = hd; hitKind = 3; hitTarget = t; hitNx = -dx; hitNy = 0f; hitNz = -dz
             }
-            tmpTargetBox.minX = t.x - 0.30f; tmpTargetBox.minY = 0.08f; tmpTargetBox.minZ = t.z - 0.24f
-            tmpTargetBox.maxX = t.x + 0.30f; tmpTargetBox.maxY = 1.48f - crouchOff; tmpTargetBox.maxZ = t.z + 0.24f
+            val midX = t.x + rx * (leanShift * 0.5f)
+            val midZ = t.z + rz * (leanShift * 0.5f)
+            val padX = 0.31f + abs(rx * leanShift) * 0.5f
+            val padZ = 0.26f + abs(rz * leanShift) * 0.5f
+            tmpTargetBox.minX = midX - padX; tmpTargetBox.minY = 0.06f; tmpTargetBox.minZ = midZ - padZ
+            tmpTargetBox.maxX = midX + padX; tmpTargetBox.maxY = 1.48f - crouchDrop; tmpTargetBox.maxZ = midZ + padZ
             val bd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, tmpTargetBox, bestDist, tmpNorm)
             if (bd in 0f..bestDist) {
                 bestDist = bd; hitKind = 2; hitTarget = t; hitNx = tmpNorm[0]; hitNy = tmpNorm[1]; hitNz = tmpNorm[2]
@@ -876,6 +922,7 @@ class GameEngine(context: Context) {
         for (t in targets) {
             t.hitFlash = (t.hitFlash - dt * 5f).coerceAtLeast(0f)
             t.muzzleFlash = (t.muzzleFlash - dt).coerceAtLeast(0f)
+            t.recoilKick = Math3D.expDecay(t.recoilKick, 0f, 14f, dt)
 
             if (t.alive) {
                 t.panicTimer = (t.panicTimer - dt).coerceAtLeast(0f)
@@ -885,53 +932,76 @@ class GameEngine(context: Context) {
                 t.losTimer -= dt
                 if (t.losTimer <= 0f) {
                     t.losTimer = 0.09f
-                    t.cachedSees = canEnemiesShoot && distP < 24f && hasLineOfSight(t.x, 1.48f - t.crouch * 0.24f, t.z, playerX, playerY - 0.12f, playerZ)
+                    val eyeY = 1.48f - t.crouch * 0.34f
+                    t.cachedSees = canEnemiesShoot && distP < 44f && hasLineOfSight(t.x, eyeY, t.z, playerX, playerY - 0.12f, playerZ)
                 }
                 val seesPlayer = canEnemiesShoot && t.cachedSees
 
                 val goalX: Float
                 val goalZ: Float
                 val targetCrouch: Float
+                val targetLeanDeg: Float
+                val targetTorsoDeg: Float
                 val speedMul: Float
 
                 when (t.aiState) {
-                    0 -> { // HIDE in cover (crouched low behind wall/doorframe)
+                    0 -> { // HIDE crouched behind cover
                         goalX = t.coverX; goalZ = t.coverZ
-                        targetCrouch = 0.72f
+                        targetCrouch = 0.86f
+                        targetLeanDeg = 0f
+                        targetTorsoDeg = 8f
                         speedMul = 1.0f
                         if (seesPlayer) {
-                            // Player flanked or found them in cover — immediately react and fight back!
                             t.aiState = 1
                             t.burstLeft = 1 + Random.nextInt(2)
                             t.alertTime = 0.16f
-                            t.fireTimer = (0.42f + Random.nextFloat() * 0.20f) / (1f + (wave - 1) * 0.06f)
+                            t.fireTimer = (0.38f + Random.nextFloat() * 0.22f) / (1f + (wave - 1) * 0.06f)
                         } else if (canEnemiesShoot) {
                             t.stateTimer -= dt * (if (t.panicTimer > 0f) 0.45f else 1.0f)
                             if (t.stateTimer <= 0f) {
-                                t.aiState = 1 // Pop out from cover!
-                                t.burstLeft = 1 + Random.nextInt(2)
-                                t.stateTimer = 1.55f + Random.nextFloat() * 0.75f
-                                t.alertTime = 0f
-                                t.fireTimer = (0.48f + Random.nextFloat() * 0.22f) / (1f + (wave - 1) * 0.06f)
+                                val neighbors = coverNodes[t.nodeIdx].neighbors
+                                val wantFlank = (t.peekCount >= 2 || (t.panicTimer > 0f && Random.nextFloat() < 0.65f)) && neighbors.isNotEmpty()
+                                val nextNode = if (wantFlank) {
+                                    neighbors.firstOrNull { n -> targets.none { other -> other !== t && other.alive && other.nodeIdx == n } }
+                                } else null
+
+                                if (nextNode != null) {
+                                    t.nodeIdx = nextNode
+                                    val cn = coverNodes[nextNode]
+                                    t.coverX = cn.cx; t.coverZ = cn.cz
+                                    t.peekX = cn.px; t.peekZ = cn.pz
+                                    t.patrolSpeed = cn.spd
+                                    t.peekCount = 0
+                                    t.aiState = 3
+                                    t.stateTimer = 4.5f
+                                } else {
+                                    t.aiState = 1
+                                    t.burstLeft = 1 + Random.nextInt(2)
+                                    t.stateTimer = 1.55f + Random.nextFloat() * 0.75f
+                                    t.alertTime = 0f
+                                    t.fireTimer = (0.44f + Random.nextFloat() * 0.22f) / (1f + (wave - 1) * 0.06f)
+                                }
                             }
                         }
                     }
-                    1 -> { // PEEK out to doorway/window, acquire target, shoot burst, then duck back!
+                    1 -> { // PEEK out, lean torso around wall edge, fire burst, then duck back!
                         goalX = t.peekX; goalZ = t.peekZ
-                        targetCrouch = 0.0f
+                        targetCrouch = 0.28f
+                        targetLeanDeg = computeLeanRollForTarget(t, playerX, playerZ)
+                        targetTorsoDeg = 12f
                         speedMul = 1.15f
                         if (seesPlayer) {
                             t.alertTime += dt
-                            if (t.alertTime > 0.34f) {
+                            if (t.alertTime > 0.30f) {
                                 t.fireTimer -= dt
                                 if (t.fireTimer <= 0f && t.burstLeft > 0) {
                                     t.burstLeft--
-                                    t.fireTimer = 0.32f
+                                    t.fireTimer = 0.30f
                                     enemyFireShot(t, distP)
                                     if (t.burstLeft <= 0) {
-                                        // Fired burst — immediately duck back behind cover to survive!
                                         t.aiState = 2
-                                        t.stateTimer = 1.3f + Random.nextFloat() * 1.4f
+                                        t.peekCount++
+                                        t.stateTimer = 1.15f + Random.nextFloat() * 1.25f
                                     }
                                 }
                             }
@@ -939,36 +1009,59 @@ class GameEngine(context: Context) {
                             t.stateTimer -= dt
                             if (t.stateTimer <= 0f) {
                                 t.aiState = 2
-                                t.stateTimer = 1.1f + Random.nextFloat() * 1.3f
+                                t.peekCount++
+                                t.stateTimer = 1.0f + Random.nextFloat() * 1.1f
                             }
                         }
                     }
-                    else -> { // RETREAT quickly back into cover
+                    2 -> { // DUCK crouched & sprint back behind cover
                         goalX = t.coverX; goalZ = t.coverZ
-                        targetCrouch = 0.78f
-                        speedMul = 1.38f
+                        targetCrouch = 0.90f
+                        targetLeanDeg = 0f
+                        targetTorsoDeg = 16f
+                        speedMul = 1.42f
                         val distCover = sqrt((goalX - t.x) * (goalX - t.x) + (goalZ - t.z) * (goalZ - t.z))
-                        if (distCover < 0.12f) {
+                        if (distCover < 0.14f) {
                             t.aiState = 0
-                            t.stateTimer = 1.2f + Random.nextFloat() * 1.5f
+                            t.stateTimer = 1.0f + Random.nextFloat() * 1.3f
+                        }
+                    }
+                    else -> { // 3: FLANK / RELOCATE athletically to neighboring CoverNode
+                        goalX = t.coverX; goalZ = t.coverZ
+                        targetCrouch = 0.22f
+                        targetLeanDeg = 0f
+                        targetTorsoDeg = 18f
+                        speedMul = 1.48f
+                        t.stateTimer -= dt
+                        val distGoal = sqrt((goalX - t.x) * (goalX - t.x) + (goalZ - t.z) * (goalZ - t.z))
+                        if (distGoal < 0.16f || t.stateTimer <= 0f) {
+                            t.aiState = 0
+                            t.stateTimer = 0.7f + Random.nextFloat() * 0.9f
                         }
                     }
                 }
 
                 t.crouch = Math3D.expDecay(t.crouch, targetCrouch, 7.5f, dt)
+                t.leanRoll = Math3D.expDecay(t.leanRoll, targetLeanDeg, 8.2f, dt)
+                t.torsoLean = Math3D.expDecay(t.torsoLean, targetTorsoDeg, 7.5f, dt)
+
                 val gx = goalX - t.x
                 val gz = goalZ - t.z
                 val gDist = sqrt(gx * gx + gz * gz)
                 if (gDist > 0.04f) {
-                    val step = minOf(gDist, t.patrolSpeed * waveSpeed * speedMul * dt)
+                    val moveSpd = t.patrolSpeed * waveSpeed * speedMul
+                    val step = minOf(gDist, moveSpd * dt)
                     t.x += (gx / gDist) * step
                     t.z += (gz / gDist) * step
-                    t.walkCycle += step * 7.2f
+                    t.walkCycle += step * 7.4f
+                    t.moveSpeedRatio = Math3D.expDecay(t.moveSpeedRatio, (moveSpd / 3.4f).coerceIn(0.35f, 1.15f), 10f, dt)
+                } else {
+                    t.moveSpeedRatio = Math3D.expDecay(t.moveSpeedRatio, 0f, 11f, dt)
                 }
 
-                val targetAim = if (seesPlayer || t.aiState == 1) 1.0f else 0.25f
+                val targetAim = if (seesPlayer || t.aiState == 1) 1.0f else 0.28f
                 t.aimWeight = Math3D.expDecay(t.aimWeight, targetAim, 7.5f, dt)
-                val lookYaw = if (seesPlayer || t.aiState == 1 || gDist < 0.15f) {
+                val lookYaw = if (seesPlayer || t.aiState == 1 || gDist < 0.18f) {
                     atan2(dxP, dzP) * 57.29578f
                 } else {
                     atan2(gx, gz) * 57.29578f
@@ -1001,15 +1094,21 @@ class GameEngine(context: Context) {
     }
 
     private fun enemyFireShot(t: TacticalTarget, dist: Float) {
+        val eyeY = 1.48f - t.crouch * 0.34f
         // Double-check live LOS right as trigger pulls so player stepping into cover is protected
-        if (!hasLineOfSight(t.x, 1.48f - t.crouch * 0.24f, t.z, playerX, playerY - 0.12f, playerZ)) return
+        if (!hasLineOfSight(t.x, eyeY, t.z, playerX, playerY - 0.12f, playerZ)) return
         t.muzzleFlash = 0.065f
+        t.recoilKick = 1.0f
         soundEngine.playM4Shot(suppressed = false)
-        val fx = sin(t.yaw * Math3D.DEG_TO_RAD)
-        val fz = cos(t.yaw * Math3D.DEG_TO_RAD)
-        val muzzleX = t.x + fx * 0.55f
-        val muzzleY = 1.32f - t.crouch * 0.24f
-        val muzzleZ = t.z + fz * 0.55f
+        val yawRad = t.yaw * Math3D.DEG_TO_RAD
+        val fx = sin(yawRad)
+        val fz = cos(yawRad)
+        val rx = cos(yawRad)
+        val rz = -sin(yawRad)
+        val leanOff = -t.leanRoll * 0.011f
+        val muzzleX = t.x + fx * 0.58f + rx * leanOff
+        val muzzleY = 1.30f - t.crouch * 0.34f
+        val muzzleZ = t.z + fz * 0.58f + rz * leanOff
 
         val miss = (Random.nextFloat() * 2f - 1f) * (0.28f + dist * 0.025f)
         val tx = playerX + miss

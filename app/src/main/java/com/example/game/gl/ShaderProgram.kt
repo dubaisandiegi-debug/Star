@@ -217,7 +217,7 @@ void main() {
     vec3 hemi = mix(vec3(0.048, 0.052, 0.060), vec3(0.24, 0.26, 0.30), upFactor);
     float ao = 1.0;
     if (uIsViewModel < 0.5 && vWorldPos.y < 0.85) {
-        float edgeWall = min(11.0 - abs(vWorldPos.x), abs(vWorldPos.z + 40.0));
+        float edgeWall = min(22.0 - abs(vWorldPos.x), min(abs(vWorldPos.z + 46.0), abs(18.0 - vWorldPos.z)));
         ao = clamp(0.46 + edgeWall * 0.28, 0.46, 1.0);
     }
     vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.52);

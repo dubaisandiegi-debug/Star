@@ -645,7 +645,7 @@ void main() {
   vec3 hemi = mix(vec3(0.048, 0.052, 0.060), vec3(0.24, 0.26, 0.30), upFactor);
   float ao = 1.0;
   if (uIsViewModel < 0.5 && vWorldPos.y < 0.85) {
-    float edgeWall = min(12.0 - abs(vWorldPos.x), min(abs(vWorldPos.z + 27.0), abs(9.0 - vWorldPos.z)));
+    float edgeWall = min(22.0 - abs(vWorldPos.x), min(abs(vWorldPos.z + 46.0), abs(18.0 - vWorldPos.z)));
     ao = clamp(0.46 + edgeWall * 0.28, 0.46, 1.0);
   }
   vec3 ambient = hemi * albedo * ao * (1.0 - uMetallic * 0.52);
@@ -1231,170 +1231,178 @@ const lightFixtures = [];
     if (addCol) colliders.push([cx-sx*0.5, y0, cz-sz*0.5, cx+sx*0.5, y1, cz+sz*0.5]);
   };
 
-  // Courtyard ground, oak interior floor, and front/back patio slabs
-  addStatic((()=>{const b=new MeshBuilder();b.addQuad(-12,0,9,12,0,9,12,0,-27,-12,0,-27,0,1,0,8,12);return b.build();})(), matYard, false);
-  addStatic((()=>{const b=new MeshBuilder();b.addBox(0,0.009,-10,19.2,0.018,22.0,6,7);return b.build();})(), matWoodFloor, false);
-  addStatic((()=>{const b=new MeshBuilder();b.addBox(0,0.007,2.1,7.6,0.014,2.2,3,1);b.addBox(0,0.007,-22.1,6.4,0.014,2.2,2.5,1);return b.build();})(), matYard, false);
+  // Enlarged 44m x 64m compound courtyard (X in [-22, 22], Z in [-46, 18]), oak interior floor & verandas
+  addStatic((()=>{const b=new MeshBuilder();b.addQuad(-22,0,18,22,0,18,22,0,-46,-22,0,-46,0,1,0,14,20);return b.build();})(), matYard, false);
+  addStatic((()=>{const b=new MeshBuilder();b.addBox(0,0.009,-15.0,30.0,0.018,34.0,9,10);return b.build();})(), matWoodFloor, false);
+  addStatic((()=>{const b=new MeshBuilder();b.addBox(0,0.007,3.4,9.6,0.014,2.8,3.5,1.2);b.addBox(0,0.007,-33.4,9.2,0.014,2.8,3.5,1.2);return b.build();})(), matYard, false);
 
   const extBrick = new MeshBuilder();
-  addWallSeg(0, 0, 2.55, 9.0, 24.4, 0.40, extBrick);
-  addWallSeg(0, 0, 2.55, -27.0, 24.4, 0.40, extBrick);
-  addWallSeg(-12.0, 0, 2.55, -9.0, 0.40, 36.4, extBrick);
-  addWallSeg(12.0, 0, 2.55, -9.0, 0.40, 36.4, extBrick);
-  addWallSeg(-4.2, 0, 1.12, 4.4, 2.4, 0.44, extBrick);
-  addWallSeg(4.2, 0, 1.12, 4.4, 2.4, 0.44, extBrick);
+  addWallSeg(0, 0, 2.85, 18.0, 44.4, 0.45, extBrick);
+  addWallSeg(0, 0, 2.85, -46.0, 44.4, 0.45, extBrick);
+  addWallSeg(-22.0, 0, 2.85, -14.0, 0.45, 64.4, extBrick);
+  addWallSeg(22.0, 0, 2.85, -14.0, 0.45, 64.4, extBrick);
+  addWallSeg(-6.2, 0, 1.15, 7.6, 3.2, 0.48, extBrick);
+  addWallSeg(6.2, 0, 1.15, 7.6, 3.2, 0.48, extBrick);
+  addWallSeg(-6.5, 0, 1.18, -36.5, 3.4, 0.48, extBrick);
+  addWallSeg(6.5, 0, 1.18, -36.5, 3.4, 0.48, extBrick);
 
-  const hWall = 3.45, extT = 0.30;
-  // Front facade (Z = 1.0)
-  addWallSeg(-8.4, 0, hWall, 1.0, 2.4, extT, extBrick);
-  addWallSeg(-5.4, 0, 0.92, 1.0, 3.6, extT, extBrick);
-  addWallSeg(-5.4, 2.38, hWall, 1.0, 3.6, extT, extBrick);
-  addWallSeg(-2.475, 0, hWall, 1.0, 2.25, extT, extBrick);
-  addWallSeg(0, 2.52, hWall, 1.0, 2.70, extT, extBrick);
-  addWallSeg(2.475, 0, hWall, 1.0, 2.25, extT, extBrick);
-  addWallSeg(5.4, 0, 0.92, 1.0, 3.6, extT, extBrick);
-  addWallSeg(5.4, 2.38, hWall, 1.0, 3.6, extT, extBrick);
-  addWallSeg(8.4, 0, hWall, 1.0, 2.4, extT, extBrick);
-  // Rear facade (Z = -21.0)
-  addWallSeg(-8.4, 0, hWall, -21.0, 2.4, extT, extBrick);
-  addWallSeg(-5.6, 0, 0.92, -21.0, 3.2, extT, extBrick);
-  addWallSeg(-5.6, 2.38, hWall, -21.0, 3.2, extT, extBrick);
-  addWallSeg(-2.675, 0, hWall, -21.0, 2.65, extT, extBrick);
-  addWallSeg(0, 2.52, hWall, -21.0, 2.70, extT, extBrick);
-  addWallSeg(2.675, 0, hWall, -21.0, 2.65, extT, extBrick);
-  addWallSeg(5.6, 0, 0.92, -21.0, 3.2, extT, extBrick);
-  addWallSeg(5.6, 2.38, hWall, -21.0, 3.2, extT, extBrick);
-  addWallSeg(8.4, 0, hWall, -21.0, 2.4, extT, extBrick);
-  // Left exterior wall (X = -9.6)
-  addWallSeg(-9.6, 0, hWall, -1.0, extT, 4.0, extBrick);
-  addWallSeg(-9.6, 0, 0.92, -4.9, extT, 3.8, extBrick);
-  addWallSeg(-9.6, 2.38, hWall, -4.9, extT, 3.8, extBrick);
-  addWallSeg(-9.6, 0, hWall, -9.9, extT, 6.2, extBrick);
-  addWallSeg(-9.6, 0, 0.92, -15.1, extT, 4.2, extBrick);
-  addWallSeg(-9.6, 2.38, hWall, -15.1, extT, 4.2, extBrick);
-  addWallSeg(-9.6, 0, hWall, -19.1, extT, 3.8, extBrick);
-  // Right exterior wall (X = 9.6)
-  addWallSeg(9.6, 0, hWall, -1.0, extT, 4.0, extBrick);
-  addWallSeg(9.6, 0, 0.92, -4.9, extT, 3.8, extBrick);
-  addWallSeg(9.6, 2.38, hWall, -4.9, extT, 3.8, extBrick);
-  addWallSeg(9.6, 0, hWall, -9.9, extT, 6.2, extBrick);
-  addWallSeg(9.6, 0, 0.92, -15.1, extT, 4.2, extBrick);
-  addWallSeg(9.6, 2.38, hWall, -15.1, extT, 4.2, extBrick);
-  addWallSeg(9.6, 0, hWall, -19.1, extT, 3.8, extBrick);
+  const hWall = 3.65, extT = 0.32;
+  // Front facade (Z = 2.0)
+  addWallSeg(-13.25, 0, hWall, 2.0, 3.5, extT, extBrick);
+  addWallSeg(-9.0, 0, 0.92, 2.0, 5.0, extT, extBrick);
+  addWallSeg(-9.0, 2.42, hWall, 2.0, 5.0, extT, extBrick);
+  addWallSeg(-4.05, 0, hWall, 2.0, 4.9, extT, extBrick);
+  addWallSeg(0, 2.65, hWall, 2.0, 3.2, extT, extBrick);
+  addWallSeg(4.05, 0, hWall, 2.0, 4.9, extT, extBrick);
+  addWallSeg(9.0, 0, 0.92, 2.0, 5.0, extT, extBrick);
+  addWallSeg(9.0, 2.42, hWall, 2.0, 5.0, extT, extBrick);
+  addWallSeg(13.25, 0, hWall, 2.0, 3.5, extT, extBrick);
+  // Rear facade (Z = -32.0)
+  addWallSeg(-13.25, 0, hWall, -32.0, 3.5, extT, extBrick);
+  addWallSeg(-9.0, 0, 0.92, -32.0, 5.0, extT, extBrick);
+  addWallSeg(-9.0, 2.42, hWall, -32.0, 5.0, extT, extBrick);
+  addWallSeg(-4.05, 0, hWall, -32.0, 4.9, extT, extBrick);
+  addWallSeg(0, 2.65, hWall, -32.0, 3.2, extT, extBrick);
+  addWallSeg(4.05, 0, hWall, -32.0, 4.9, extT, extBrick);
+  addWallSeg(9.0, 0, 0.92, -32.0, 5.0, extT, extBrick);
+  addWallSeg(9.0, 2.42, hWall, -32.0, 5.0, extT, extBrick);
+  addWallSeg(13.25, 0, hWall, -32.0, 3.5, extT, extBrick);
+  // Left exterior wall (X = -15.0)
+  addWallSeg(-15.0, 0, hWall, -2.4, extT, 8.8, extBrick);
+  addWallSeg(-15.0, 2.60, hWall, -8.4, extT, 3.2, extBrick);
+  addWallSeg(-15.0, 0, hWall, -14.5, extT, 9.0, extBrick);
+  addWallSeg(-15.0, 0, 0.92, -21.5, extT, 5.0, extBrick);
+  addWallSeg(-15.0, 2.42, hWall, -21.5, extT, 5.0, extBrick);
+  addWallSeg(-15.0, 0, hWall, -28.0, extT, 8.0, extBrick);
+  // Right exterior wall (X = +15.0)
+  addWallSeg(15.0, 0, hWall, -2.4, extT, 8.8, extBrick);
+  addWallSeg(15.0, 2.60, hWall, -8.4, extT, 3.2, extBrick);
+  addWallSeg(15.0, 0, hWall, -14.5, extT, 9.0, extBrick);
+  addWallSeg(15.0, 0, 0.92, -21.5, extT, 5.0, extBrick);
+  addWallSeg(15.0, 2.42, hWall, -21.5, extT, 5.0, extBrick);
+  addWallSeg(15.0, 0, hWall, -28.0, extT, 8.0, extBrick);
   // Chimney
-  addWallSeg(-6.8, 3.45, 6.0, -9.5, 1.15, 1.15, extBrick, false);
+  addWallSeg(-10.5, 3.65, 6.6, -14.5, 1.35, 1.35, extBrick, false);
   addStaticBuilder(extBrick, matBrick);
 
-  // Interior Drywall Partitions
-  const intWalls = new MeshBuilder(), intT = 0.24;
-  addWallSeg(-2.4, 0, hWall, -0.8, intT, 3.6, intWalls);
-  addWallSeg(-2.4, 2.48, hWall, -4.1, intT, 3.0, intWalls);
-  addWallSeg(-2.4, 0, hWall, -8.9, intT, 6.6, intWalls);
-  addWallSeg(-2.4, 2.48, hWall, -13.7, intT, 3.0, intWalls);
-  addWallSeg(-2.4, 0, hWall, -18.1, intT, 5.8, intWalls);
-  addWallSeg(2.4, 0, hWall, -0.8, intT, 3.6, intWalls);
-  addWallSeg(2.4, 2.48, hWall, -4.1, intT, 3.0, intWalls);
-  addWallSeg(2.4, 0, hWall, -8.9, intT, 6.6, intWalls);
-  addWallSeg(2.4, 2.48, hWall, -13.7, intT, 3.0, intWalls);
-  addWallSeg(2.4, 0, hWall, -18.1, intT, 5.8, intWalls);
-  addWallSeg(-8.4, 0, hWall, -9.5, 2.4, intT, intWalls);
-  addWallSeg(-5.9, 2.48, hWall, -9.5, 2.6, intT, intWalls);
-  addWallSeg(-3.5, 0, hWall, -9.5, 2.2, intT, intWalls);
-  addWallSeg(3.5, 0, hWall, -9.5, 2.2, intT, intWalls);
-  addWallSeg(5.9, 2.48, hWall, -9.5, 2.6, intT, intWalls);
-  addWallSeg(8.4, 0, hWall, -9.5, 2.4, intT, intWalls);
+  // Interior Drywall Partitions (Wide 6.8m grand corridor & 4 large wing rooms)
+  const intWalls = new MeshBuilder(), intT = 0.26;
+  addWallSeg(-3.4, 0, hWall, -1.5, intT, 7.0, intWalls);
+  addWallSeg(-3.4, 2.62, hWall, -6.75, intT, 3.5, intWalls);
+  addWallSeg(-3.4, 0, hWall, -14.25, intT, 11.5, intWalls);
+  addWallSeg(-3.4, 2.62, hWall, -21.75, intT, 3.5, intWalls);
+  addWallSeg(-3.4, 0, hWall, -27.75, intT, 8.5, intWalls);
+  addWallSeg(3.4, 0, hWall, -1.5, intT, 7.0, intWalls);
+  addWallSeg(3.4, 2.62, hWall, -6.75, intT, 3.5, intWalls);
+  addWallSeg(3.4, 0, hWall, -14.25, intT, 11.5, intWalls);
+  addWallSeg(3.4, 2.62, hWall, -21.75, intT, 3.5, intWalls);
+  addWallSeg(3.4, 0, hWall, -27.75, intT, 8.5, intWalls);
+  addWallSeg(-12.75, 0, hWall, -14.5, 4.5, intT, intWalls);
+  addWallSeg(-8.85, 2.62, hWall, -14.5, 3.3, intT, intWalls);
+  addWallSeg(-5.3, 0, hWall, -14.5, 3.8, intT, intWalls);
+  addWallSeg(5.3, 0, hWall, -14.5, 3.8, intT, intWalls);
+  addWallSeg(8.85, 2.62, hWall, -14.5, 3.3, intT, intWalls);
+  addWallSeg(12.75, 0, hWall, -14.5, 4.5, intT, intWalls);
   addStaticBuilder(intWalls, matWallInt);
 
-  // Ceiling + Gables (excluded from shadow pass so interior gets sunlit bounce!)
+  // Ceiling + Gables
   addStatic((()=>{const b=new MeshBuilder();
-    b.addQuad(-9.6,hWall,-21.0, 9.6,hWall,-21.0, 9.6,hWall,1.0, -9.6,hWall,1.0, 0,-1,0, 4,5);
-    b.addBox(0,3.92,1.0,14.0,0.94,0.28); b.addBox(0,4.78,1.0,7.6,0.80,0.28);
-    b.addBox(0,3.92,-21.0,14.0,0.94,0.28); b.addBox(0,4.78,-21.0,7.6,0.80,0.28);
+    b.addQuad(-15.0,hWall,-32.0, 15.0,hWall,-32.0, 15.0,hWall,2.0, -15.0,hWall,2.0, 0,-1,0, 6,7);
+    b.addBox(0,4.22,2.0,21.0,1.15,0.30); b.addBox(0,5.20,2.0,11.0,0.90,0.30);
+    b.addBox(0,4.22,-32.0,21.0,1.15,0.30); b.addBox(0,5.20,-32.0,11.0,0.90,0.30);
     return b.build();})(), matCeiling, false);
 
   // Pitched Slate Roof & Canopy Overhangs
   addStatic((()=>{const b=new MeshBuilder();
-    b.addQuad(-10.3,3.32,1.7, 0,5.55,1.7, 0,5.55,-21.7, -10.3,3.32,-21.7, -0.21,0.97,0, 5,8);
-    b.addQuad(0,5.55,1.7, 10.3,3.32,1.7, 10.3,3.32,-21.7, 0,5.55,-21.7, 0.21,0.97,0, 5,8);
-    b.addQuad(-3.8,3.05,3.25, 3.8,3.05,3.25, 3.8,3.65,1.0, -3.8,3.65,1.0, 0,0.96,0.26, 3,1.5);
-    b.addQuad(-3.4,3.65,-21.0, 3.4,3.65,-21.0, 3.4,3.05,-23.1, -3.4,3.05,-23.1, 0,0.96,-0.26, 3,1.5);
+    b.addQuad(-15.8,3.52,2.8, 0,6.05,2.8, 0,6.05,-32.8, -15.8,3.52,-32.8, -0.17,0.985,0, 7,11);
+    b.addQuad(0,6.05,2.8, 15.8,3.52,2.8, 15.8,3.52,-32.8, 0,6.05,-32.8, 0.17,0.985,0, 7,11);
+    b.addQuad(-4.6,3.20,4.75, 4.6,3.20,4.75, 4.6,3.85,2.0, -4.6,3.85,2.0, 0,0.96,0.25, 3.5,1.5);
+    b.addQuad(-4.4,3.85,-32.0, 4.4,3.85,-32.0, 4.4,3.20,-34.7, -4.4,3.20,-34.7, 0,0.96,-0.25, 3.5,1.5);
     return b.build();})(), matRoof, false);
 
   // Oak Doors, Window Mullions, Porch Columns & Interior Furniture
   const oak = new MeshBuilder();
-  addWallSeg(-3.2, 0, 3.08, 2.95, 0.22, 0.22, oak);
-  addWallSeg(3.2, 0, 3.08, 2.95, 0.22, 0.22, oak);
-  addWallSeg(-2.9, 0, 3.08, -22.85, 0.20, 0.20, oak);
-  addWallSeg(2.9, 0, 3.08, -22.85, 0.20, 0.20, oak);
-  addWallSeg(-1.32, 0, 2.42, 0.35, 0.08, 1.15, oak);
-  addWallSeg(1.32, 0, 2.42, 0.35, 0.08, 1.15, oak);
-  oak.addBox(-5.4,0.94,1.0,3.64,0.07,0.36); oak.addBox(-5.4,1.65,1.0,0.07,1.44,0.08);
-  oak.addBox(5.4,0.94,1.0,3.64,0.07,0.36);  oak.addBox(5.4,1.65,1.0,0.07,1.44,0.08);
-  oak.addBox(-5.6,0.94,-21.0,3.24,0.07,0.36); oak.addBox(-5.6,1.65,-21.0,0.07,1.44,0.08);
-  oak.addBox(5.6,0.94,-21.0,3.24,0.07,0.36);  oak.addBox(5.6,1.65,-21.0,0.07,1.44,0.08);
-  // Living Room furniture
-  addWallSeg(-6.0, 0.38, 0.45, -4.4, 1.35, 0.80, oak);
-  oak.addBox(-6.60,0.19,-4.74,0.07,0.38,0.07); oak.addBox(-5.40,0.19,-4.74,0.07,0.38,0.07);
-  oak.addBox(-6.60,0.19,-4.06,0.07,0.38,0.07); oak.addBox(-5.40,0.19,-4.06,0.07,0.38,0.07);
-  addWallSeg(-6.0, 0, 0.54, -8.95, 2.2, 0.52, oak);
-  addWallSeg(-8.95, 0, 2.15, -0.7, 0.52, 1.55, oak);
-  // Kitchen & Dining furniture
-  addWallSeg(5.8, 0.72, 0.78, -1.4, 1.85, 1.05, oak);
-  oak.addBox(4.96,0.36,-1.86,0.08,0.72,0.08); oak.addBox(6.64,0.36,-1.86,0.08,0.72,0.08);
-  oak.addBox(4.96,0.36,-0.94,0.08,0.72,0.08); oak.addBox(6.64,0.36,-0.94,0.08,0.72,0.08);
-  addWallSeg(5.8, 0, 0.90, -2.30, 1.25, 0.42, oak);
-  addWallSeg(8.95, 0, 0.92, -4.8, 0.85, 4.4, oak);
-  addWallSeg(8.95, 2.05, 2.95, -4.8, 0.48, 3.6, oak, false);
-  addWallSeg(5.6, 0, 0.92, -5.4, 1.95, 0.90, oak);
-  // Master Bedroom & Rear Den & Foyer
-  addWallSeg(-8.95, 0, 1.18, -16.2, 0.16, 2.10, oak);
-  addWallSeg(-8.95, 0, 2.20, -11.4, 0.65, 1.65, oak);
-  addWallSeg(-3.9, 0, 0.76, -19.2, 1.45, 0.72, oak);
-  addWallSeg(5.8, 0.40, 0.46, -15.6, 1.25, 0.76, oak);
-  oak.addBox(5.25,0.20,-15.26,0.07,0.40,0.07); oak.addBox(6.35,0.20,-15.26,0.07,0.40,0.07);
-  oak.addBox(5.25,0.20,-15.94,0.07,0.40,0.07); oak.addBox(6.35,0.20,-15.94,0.07,0.40,0.07);
-  addWallSeg(-1.95, 0, 0.82, -1.1, 0.44, 1.25, oak);
+  addWallSeg(-3.8, 0, 3.22, 4.45, 0.24, 0.24, oak);
+  addWallSeg(3.8, 0, 3.22, 4.45, 0.24, 0.24, oak);
+  addWallSeg(-3.6, 0, 3.22, -34.45, 0.22, 0.22, oak);
+  addWallSeg(3.6, 0, 3.22, -34.45, 0.22, 0.22, oak);
+  addWallSeg(-1.58, 0, 2.55, 1.25, 0.09, 1.30, oak);
+  addWallSeg(1.58, 0, 2.55, 1.25, 0.09, 1.30, oak);
+  oak.addBox(-9.0,0.94,2.0,5.04,0.07,0.38); oak.addBox(-9.0,1.67,2.0,0.08,1.48,0.09);
+  oak.addBox(9.0,0.94,2.0,5.04,0.07,0.38);  oak.addBox(9.0,1.67,2.0,0.08,1.48,0.09);
+  oak.addBox(-9.0,0.94,-32.0,5.04,0.07,0.38); oak.addBox(-9.0,1.67,-32.0,0.08,1.48,0.09);
+  oak.addBox(9.0,0.94,-32.0,5.04,0.07,0.38);  oak.addBox(9.0,1.67,-32.0,0.08,1.48,0.09);
+  // Living Room
+  addWallSeg(-9.2, 0.40, 0.48, -6.2, 1.75, 0.96, oak);
+  oak.addBox(-9.98,0.20,-6.60,0.08,0.40,0.08); oak.addBox(-8.42,0.20,-6.60,0.08,0.40,0.08);
+  oak.addBox(-9.98,0.20,-5.80,0.08,0.40,0.08); oak.addBox(-8.42,0.20,-5.80,0.08,0.40,0.08);
+  addWallSeg(-5.3, 0, 0.58, -13.9, 2.6, 0.56, oak);
+  addWallSeg(-14.25, 0, 2.25, -0.5, 0.58, 2.0, oak);
+  // Kitchen & Dining
+  addWallSeg(9.2, 0.74, 0.80, -2.5, 2.4, 1.25, oak);
+  oak.addBox(8.1,0.37,-3.04,0.09,0.74,0.09); oak.addBox(10.3,0.37,-3.04,0.09,0.74,0.09);
+  oak.addBox(8.1,0.37,-1.96,0.09,0.74,0.09); oak.addBox(10.3,0.37,-1.96,0.09,0.74,0.09);
+  addWallSeg(14.25, 0, 0.94, -12.3, 0.95, 3.6, oak);
+  addWallSeg(8.8, 0, 0.94, -10.8, 2.3, 1.0, oak);
+  // Master Bedroom & Rear Den
+  addWallSeg(-14.25, 0, 1.24, -25.8, 0.20, 2.45, oak);
+  addWallSeg(-14.25, 0, 2.25, -17.2, 0.72, 2.0, oak);
+  addWallSeg(9.2, 0.42, 0.48, -24.8, 1.65, 0.92, oak);
+  oak.addBox(8.46,0.21,-24.42,0.08,0.42,0.08); oak.addBox(9.94,0.21,-24.42,0.08,0.42,0.08);
+  oak.addBox(8.46,0.21,-25.18,0.08,0.42,0.08); oak.addBox(9.94,0.21,-25.18,0.08,0.42,0.08);
   addStaticBuilder(oak, matOak);
 
   // Upholstered Sofas & Mattress
   const soft = new MeshBuilder();
-  addWallSeg(-7.4, 0, 0.46, -6.2, 1.05, 2.45, soft);
-  addWallSeg(-7.82, 0.46, 0.92, -6.2, 0.24, 2.45, soft);
-  addWallSeg(-6.0, 0, 0.46, -7.25, 2.0, 0.95, soft);
-  addWallSeg(-6.0, 0.46, 0.92, -7.62, 2.0, 0.24, soft);
-  addWallSeg(-7.75, 0.16, 0.56, -16.2, 2.15, 1.92, soft);
-  addWallSeg(7.85, 0, 0.48, -15.6, 1.02, 2.35, soft);
-  addWallSeg(8.26, 0.48, 0.94, -15.6, 0.24, 2.35, soft);
+  addWallSeg(-11.4, 0, 0.48, -8.5, 1.15, 3.2, soft);
+  addWallSeg(-11.86, 0.48, 0.96, -8.5, 0.26, 3.2, soft);
+  addWallSeg(-9.2, 0, 0.48, -10.8, 2.8, 1.05, soft);
+  addWallSeg(-9.2, 0.48, 0.96, -11.2, 2.8, 0.26, soft);
+  addWallSeg(-12.9, 0.16, 0.58, -25.8, 2.4, 2.25, soft);
+  addWallSeg(11.8, 0, 0.48, -24.8, 1.12, 2.85, soft);
+  addWallSeg(12.24, 0.48, 0.96, -24.8, 0.26, 2.85, soft);
   addStaticBuilder(soft, matSofa);
 
   // Area Rugs
   addStatic((()=>{const b=new MeshBuilder();
-    b.addBox(-5.8,0.022,-4.8,3.2,0.008,2.8);
-    b.addBox(0,0.022,-8.5,1.9,0.008,14.0);
-    b.addBox(5.8,0.022,-15.6,2.6,0.008,2.8);
+    b.addBox(-9.0,0.022,-6.5,4.4,0.008,3.8);
+    b.addBox(0,0.022,-15.0,2.8,0.008,22.0);
+    b.addBox(9.2,0.022,-24.8,3.6,0.008,3.6);
     return b.build();})(), matRug, false);
 
   // White Countertops & Pillows
   addStaticBuilder((()=>{const b=new MeshBuilder();
-    b.addBox(8.95,0.94,-4.8,0.90,0.06,4.46);
-    b.addBox(5.6,0.94,-5.4,2.02,0.06,0.96);
-    b.addBox(-8.45,0.64,-15.72,0.42,0.14,0.68);
-    b.addBox(-8.45,0.64,-16.68,0.42,0.14,0.68);
+    b.addBox(14.25,0.96,-12.3,1.0,0.06,3.68);
+    b.addBox(8.8,0.96,-10.8,2.38,0.06,1.08);
+    b.addBox(-13.7,0.66,-25.2,0.48,0.15,0.78);
+    b.addBox(-13.7,0.66,-26.4,0.48,0.15,0.78);
     return b;})(), matWhite);
 
-  // Fridge, Steel Safe & Courtyard Cover Crate
+  // Outdoor Cargo Crates, Side Alley Cover & Appliances
   const metalApp = new MeshBuilder();
-  addWallSeg(8.95, 0, 2.05, -8.2, 0.85, 0.95, metalApp);
-  addWallSeg(8.95, 0, 1.65, -11.4, 0.72, 0.95, metalApp);
-  addWallSeg(-1.8, 0, 1.05, 3.8, 1.15, 0.75, metalApp);
+  addWallSeg(14.2, 0, 2.15, -13.6, 0.95, 1.05, metalApp);
+  addWallSeg(14.2, 0, 1.75, -16.8, 0.85, 1.10, metalApp);
+  addWallSeg(-2.8, 0, 1.12, 9.2, 1.65, 0.92, metalApp);
+  addWallSeg(10.5, 0, 1.25, 7.2, 1.85, 1.05, metalApp);
+  addWallSeg(-10.5, 0, 1.25, 7.2, 1.85, 1.05, metalApp);
+  addWallSeg(-18.5, 0, 1.48, -1.8, 2.2, 1.45, metalApp);
+  addWallSeg(-18.5, 0, 1.55, -15.8, 2.3, 1.55, metalApp);
+  addWallSeg(-18.2, 0, 1.45, -29.5, 2.1, 1.45, metalApp);
+  addWallSeg(18.5, 0, 1.48, -1.8, 2.2, 1.45, metalApp);
+  addWallSeg(18.5, 0, 1.55, -15.8, 2.3, 1.55, metalApp);
+  addWallSeg(18.2, 0, 1.45, -29.5, 2.1, 1.45, metalApp);
+  addWallSeg(-11.5, 0, 1.55, -40.5, 2.4, 1.45, metalApp);
+  addWallSeg(11.5, 0, 1.55, -40.5, 2.4, 1.45, metalApp);
+  addWallSeg(-1.45, 0, 1.12, -13.5, 1.25, 0.72, metalApp);
+  addWallSeg(1.45, 0, 1.12, -24.5, 1.25, 0.72, metalApp);
   addStaticBuilder(metalApp, matMetal);
 
   // Flatscreen TV & Planters
-  addStatic((()=>{const b=new MeshBuilder();b.addBox(-6.0,1.48,-9.28,1.85,1.02,0.06);return b.build();})(), matDarkGlass, false);
-  addStatic((()=>{const b=new MeshBuilder();b.addBox(-3.9,1.24,4.4,1.9,0.28,0.34);b.addBox(3.9,1.24,4.4,1.9,0.28,0.34);return b.build();})(), matPlanter, false);
+  addStatic((()=>{const b=new MeshBuilder();b.addBox(-5.3,1.55,-14.28,2.1,1.15,0.06);return b.build();})(), matDarkGlass, false);
+  addStatic((()=>{const b=new MeshBuilder();b.addBox(-6.2,1.28,7.6,2.6,0.28,0.36);b.addBox(6.2,1.28,7.6,2.6,0.28,0.36);return b.build();})(), matPlanter, false);
 
   envShadowMesh = envShadowBuilder.build();
-  lightFixtures.push([0,hWall-0.02,-3.5,1.4,0.55],[0,hWall-0.02,-14.5,1.4,0.55],[-6.0,hWall-0.02,-4.5,1.6,0.9],[6.0,hWall-0.02,-4.5,1.6,0.9],[-6.0,hWall-0.02,-15.5,1.5,0.9],[6.0,hWall-0.02,-15.5,1.5,0.9]);
+  lightFixtures.push([0,hWall-0.02,-5.5,1.6,0.65],[0,hWall-0.02,-18.5,1.6,0.65],[0,hWall-0.02,-28.0,1.6,0.65],[-9.2,hWall-0.02,-6.5,1.8,1.0],[9.2,hWall-0.02,-6.5,1.8,1.0],[-9.2,hWall-0.02,-23.5,1.8,1.0],[9.2,hWall-0.02,-23.5,1.8,1.0]);
 }
 
 // === ARTICULATED 3D HUMAN TACTICAL COMBATANT MESHES ===
@@ -1408,8 +1416,8 @@ const ENEMY_TORSO = part((()=>{const b=new MeshBuilder();b.addBox(0,1.16,0,0.42,
 const ENEMY_VEST = part((()=>{const b=new MeshBuilder();b.addBox(0,1.19,0,0.44,0.42,0.26);b.addBox(0,0.92,0,0.43,0.09,0.26);return b.build();})(), matEnemyVest);
 const ENEMY_HEAD = part((()=>{const b=new MeshBuilder();b.addSphere(0,1.60,0,0.122,0.142,0.128,12,16);return b.build();})(), matEnemySkin);
 const ENEMY_CAP = part((()=>{const b=new MeshBuilder();b.addSphere(0,1.655,-0.01,0.128,0.088,0.132,8,14);b.addBox(0,1.64,0.12,0.20,0.022,0.10);b.addBox(0,1.605,0.118,0.19,0.036,0.03);return b.build();})(), matEnemyVest);
-const ENEMY_LEG_L = part((()=>{const b=new MeshBuilder();b.addBox(-0.11,-0.22,0,0.16,0.44,0.18);b.addBox(-0.11,-0.62,0,0.13,0.40,0.15);b.addBox(-0.11,-0.83,0.05,0.14,0.10,0.24);return b.build();})(), matEnemyPants);
-const ENEMY_LEG_R = part((()=>{const b=new MeshBuilder();b.addBox(0.11,-0.22,0,0.16,0.44,0.18);b.addBox(0.11,-0.62,0,0.13,0.40,0.15);b.addBox(0.11,-0.83,0.05,0.14,0.10,0.24);return b.build();})(), matEnemyPants);
+const ENEMY_THIGH = part((()=>{const b=new MeshBuilder();b.addBox(0,-0.22,0,0.162,0.44,0.182);b.addBox(0,-0.41,0.085,0.128,0.105,0.040);return b.build();})(), matEnemyPants);
+const ENEMY_SHIN = part((()=>{const b=new MeshBuilder();b.addBox(0,-0.19,0,0.132,0.38,0.148);b.addBox(0,-0.39,0.048,0.142,0.10,0.24);return b.build();})(), matEnemyPants);
 const ENEMY_ARM_L = part((()=>{const b=new MeshBuilder();b.addBox(0,-0.14,0.04,0.11,0.28,0.12);b.addBoxRotX(0.06,-0.26,0.18,0.095,0.10,0.28,-0.35);return b.build();})(), matEnemyJacket);
 const ENEMY_ARM_R = part((()=>{const b=new MeshBuilder();b.addBox(0,-0.14,0.04,0.11,0.28,0.12);b.addBoxRotX(-0.04,-0.25,0.18,0.095,0.10,0.28,-0.30);return b.build();})(), matEnemyJacket);
 const ENEMY_RIFLE = part((()=>{const b=new MeshBuilder();b.addBox(0,0,0.26,0.045,0.068,0.42);b.addBox(0,-0.09,0.28,0.028,0.14,0.052);b.addCylZ(0,0.012,0.46,0.72,0.012,0.012,8);b.addBox(0,-0.01,-0.02,0.036,0.09,0.20);return b.build();})(), matEnemyGun);
@@ -1928,7 +1936,7 @@ const tmpW = new Float32Array(6), tmpM = new Float32Array(6), tmpH = new Float32
 const G = {
   phase: 'TITLE', weapon: 'M4A1', fireMode: 'AUTO',
   mag: { M4A1:30, USPS:12, KARAMBIT:0 }, res: { M4A1:180, USPS:60, KARAMBIT:0 },
-  px:0, py:1.65, pz:6.2, yaw:0, pitch:0, sens:1.0,
+  px:0, py:1.65, pz:13.5, yaw:0, pitch:0, sens:1.0,
   hp:100, damageFlash:0, timeSinceHit:5,
   moveX:0, moveY:0, velX:0, velZ:0, firing:false, firePressed:false, burst:0, cd:0,
   ads:false, crouch:false, focus:false, focusE:1.0,
@@ -1965,16 +1973,24 @@ function syncEmptyState(w, ammo) {
   if (w === 'USPS') A.slideLocked = (ammo === 0);
 }
 
-// 8 verified interior/rear cover-and-peek anchors — NONE visible from player spawn (0, 1.65, 6.2)
-const HOUSE_SPOTS = [
-  { cx:-3.5, cz:-0.7,  px:-5.4, pz:-1.1,  spd:2.35 },
-  { cx:-4.1, cz:-6.4,  px:-1.5, pz:-4.1,  spd:2.55 },
-  { cx: 3.5, cz:-0.7,  px: 5.4, pz:-0.4,  spd:2.35 },
-  { cx: 4.0, cz:-7.2,  px: 1.5, pz:-4.1,  spd:2.55 },
-  { cx:-7.6, cz:-11.4, px:-5.9, pz:-10.3, spd:2.45 },
-  { cx:-3.9, cz:-16.8, px:-1.4, pz:-13.7, spd:2.50 },
-  { cx: 7.6, cz:-11.4, px: 5.9, pz:-10.3, spd:2.45 },
-  { cx: 2.3, cz:-22.2, px: 0.0, pz:-22.0, spd:2.40 }
+// 16 interconnected cover & flanking nodes (verified 0-collision peeks & transitions, all hidden from spawn)
+const COVER_NODES = [
+  { cx:-5.2,  cz:  0.8, px: -7.2, pz:  0.8, spd:2.55, nb:[1] },
+  { cx:-5.2,  cz: -6.4, px: -2.2, pz: -6.4, spd:2.75, nb:[0, 6] },
+  { cx:-12.8, cz:-10.2, px:-13.2, pz: -7.8, spd:2.70, nb:[10] },
+  { cx: 5.2,  cz:  0.8, px:  7.2, pz:  0.8, spd:2.55, nb:[4] },
+  { cx: 5.2,  cz: -6.4, px:  2.2, pz: -6.4, spd:2.75, nb:[3, 8] },
+  { cx: 12.4, cz: -9.8, px: 12.4, pz: -7.8, spd:2.70, nb:[8, 12] },
+  { cx:-8.8,  cz:-16.2, px: -8.8, pz:-12.8, spd:2.65, nb:[1, 7] },
+  { cx:-5.0,  cz:-21.4, px: -2.2, pz:-21.4, spd:2.70, nb:[6, 9] },
+  { cx: 8.8,  cz:-16.2, px:  8.8, pz:-12.8, spd:2.65, nb:[4, 5, 9] },
+  { cx: 5.0,  cz:-21.4, px:  2.2, pz:-21.4, spd:2.70, nb:[7, 8] },
+  { cx:-16.4, cz: -8.4, px:-14.5, pz: -8.4, spd:2.85, nb:[2, 11] },
+  { cx:-16.4, cz:-17.6, px:-16.4, pz:-13.6, spd:2.95, nb:[10, 14] },
+  { cx: 16.4, cz: -8.4, px: 14.5, pz: -8.4, spd:2.85, nb:[5, 13] },
+  { cx: 16.4, cz:-17.6, px: 16.4, pz:-13.6, spd:2.95, nb:[12] },
+  { cx:-16.4, cz:-31.8, px:-16.4, pz:-26.8, spd:2.90, nb:[11, 15] },
+  { cx:-14.2, cz:-40.6, px:-14.2, pz:-37.2, spd:2.80, nb:[14] }
 ];
 const tmpLosN = [0,0,0];
 function hasLineOfSight(ax, ay, az, bx, by, bz) {
@@ -1987,31 +2003,37 @@ function hasLineOfSight(ax, ay, az, bx, by, bz) {
   }
   return true;
 }
-
-function makeEnemy(s, idx) {
+function computeLeanRollForTarget(t, targetX, targetZ) {
+  const fx = targetX - t.cx, fz = targetZ - t.cz;
+  const len = Math.max(0.01, Math.hypot(fx, fz));
+  const rx = fz / len, rz = -fx / len;
+  const dot = (t.px - t.cx) * rx + (t.pz - t.cz) * rz;
+  return dot >= 0 ? -16 : 16;
+}
+function makeEnemy(s, nodeIdx, idx) {
   const faceAngle = Math.atan2(G.px - s.cx, G.pz - s.cz) * 57.29578;
   return {
-    x:s.cx, z:s.cz, cx:s.cx, cz:s.cz, px:s.px, pz:s.pz, spd:s.spd, ph:idx*0.9, hp:1, alive:true,
-    yaw:faceAngle, walkCycle:idx*1.7, aimWeight:0.25, alertTime:0, fireTimer:1.0, muzzleFlash:0,
-    crouch:0.72, aiState:0, stateTimer:0.9 + idx*0.55 + Math.random()*0.8,
+    x:s.cx, z:s.cz, cx:s.cx, cz:s.cz, px:s.px, pz:s.pz, spd:s.spd, nodeIdx, ph:idx*0.9, hp:1, alive:true,
+    yaw:faceAngle, walkCycle:idx*1.7, moveSpeedRatio:0, aimWeight:0.25, alertTime:0, burstLeft:0, fireTimer:1.0, muzzleFlash:0,
+    crouch:0.86, leanRoll:0, torsoLean:8, recoilKick:0, peekCount:0, aiState:0, stateTimer:0.9 + idx*0.55 + Math.random()*0.8,
     panicTimer:0, losTimer:idx*0.015, lastSees:false,
     fallAngle:0, fallDirSign:-1, fallVel:0, fallRoll:0, targetRoll:0, fallYaw:0, targetFallYaw:0,
     crumpleY:0, headSnap:0, armDrop:0, legFold:0, flash:0
   };
 }
 function setupHouseEnemies(waveNum = 1) {
-  const desired = Math.min(5 + waveNum, HOUSE_SPOTS.length);
-  const scored = HOUSE_SPOTS.map((s) => {
+  const desired = Math.min(6 + waveNum, COVER_NODES.length - 2);
+  const scored = COVER_NODES.map((s, ni) => {
     const hidden = !hasLineOfSight(s.cx, 1.48, s.cz, G.px, G.py - 0.12, G.pz);
     const d = Math.hypot(s.cx - G.px, s.cz - G.pz);
-    return { s, key: (hidden ? 0 : 100) - d };
+    return { s, ni, key: (hidden ? 0 : 1000) - d };
   }).sort((a, b) => a.key - b.key).slice(0, desired);
   for (let i = scored.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     const tmp = scored[i]; scored[i] = scored[j]; scored[j] = tmp;
   }
-  G.targets = scored.map((it, idx) => makeEnemy(it.s, idx));
-  G.drums = [{x:-7.6,z:2.6,alive:true,res:0},{x:7.4,z:-22.2,alive:true,res:0}];
+  G.targets = scored.map((it, idx) => makeEnemy(it.s, it.ni, idx));
+  G.drums = [{x:-11.5,z:5.0,alive:true,res:0},{x:11.5,z:-35.0,alive:true,res:0}];
 }
 setupHouseEnemies(1);
 
@@ -2019,7 +2041,7 @@ function startGame() {
   sound.init();
   enterFullscreen();
   G.phase = 'PLAYING';
-  G.px = 0; G.py = 1.65; G.pz = 6.2; G.yaw = 0; G.pitch = 0;
+  G.px = 0; G.py = 1.65; G.pz = 13.5; G.yaw = 0; G.pitch = 0;
   G.hp = 100; G.damageFlash = 0; G.timeSinceHit = 5;
   G.velX = 0; G.velZ = 0;
   G.score = 0; G.wave = 1; G.waveTransitionPending = false; G.waveClearTimer = 0;
@@ -2083,21 +2105,21 @@ function fireWeapon() {
   const supp = (w === 'M4A1' && A.m4Supp) || w === 'USPS';
   if (w === 'M4A1') sound.playM4(supp); else sound.playPistol();
 
-  const adsM = A.adsB > 0.5 ? 0.44 : 1.0, supM = supp ? 0.80 : 1.0;
+  const adsM = A.adsB > 0.5 ? 0.42 : 1.0, supM = supp ? 0.80 : 1.0;
   if (w === 'M4A1') {
     A.m4Dust = true;
-    A.spKickZ[1] += (A.adsB > 0.5 ? 1.38 : 1.56) * supM;
-    A.spKickP[1] += 108 * adsM * supM;
+    A.spKickZ[1] += (A.adsB > 0.5 ? 1.44 : 1.66) * supM;
+    A.spKickP[1] += 116 * adsM * supM;
     const hz = (Math.random()*2-1)*0.85*adsM;
-    A.spKickR[1] += -12 * adsM * supM + hz * 42; A.spKickY[1] += hz * 18;
+    A.spKickR[1] += -10 * adsM * supM + hz * 40; A.spKickY[1] += hz * 18;
     A.boltC = 1; A.trigPull = 1;
-    A.recP = Math.min(11.5, A.recP + 1.52*adsM*supM);
-    A.recY = clamp(A.recY + (Math.random()*2-1)*0.42*adsM, -3.8, 3.8);
-    A.spCamImpP[1] += 25.0*adsM*supM; A.spCamImpR[1] += hz*16;
-    A.spCamBack[1] += 0.96*adsM*supM; A.spCrouchDip[1] -= 0.16*adsM*supM;
-    A.braceT = Math.min(1.0, A.braceT + 0.34*supM);
-    A.shakeE = Math.min(1.45, A.shakeE + 0.72*supM);
-    A.fovOff = Math.min(4.6, A.fovOff + 1.78*supM); A.autoZoom = Math.min(2.2, A.autoZoom + 0.58);
+    A.recP = Math.min(11.5, A.recP + 1.56*adsM*supM);
+    A.recY = clamp(A.recY + (Math.random()*2-1)*0.40*adsM, -3.8, 3.8);
+    A.spCamImpP[1] += 26.0*adsM*supM; A.spCamImpR[1] += hz*16;
+    A.spCamBack[1] += 1.02*adsM*supM; A.spCrouchDip[1] -= 0.16*adsM*supM;
+    A.braceT = Math.min(1.0, A.braceT + 0.36*supM);
+    A.shakeE = Math.min(1.40, A.shakeE + 0.68*supM);
+    A.fovOff = Math.min(4.4, A.fovOff + 1.72*supM); A.autoZoom = Math.min(2.2, A.autoZoom + 0.58);
   } else {
     A.spKickZ[1] += 1.12 * adsM;
     A.spKickP[1] += 138 * adsM;
@@ -2130,7 +2152,7 @@ function fireWeapon() {
   const ry = (G.yaw + A.camY + (Math.random()*2-1)*spr)*DEG, rp = (G.pitch + A.camP + (Math.random()*2-1)*spr)*DEG;
   const dx = Math.sin(ry)*Math.cos(rp), dy = Math.sin(rp), dz = -Math.cos(ry)*Math.cos(rp);
 
-  let bestD = 60, kind = 0, hT = null, hD = null, hnx = 0, hny = 1, hnz = 0;
+  let bestD = 105, kind = 0, hT = null, hD = null, hnx = 0, hny = 1, hnz = 0;
   for (const b of colliders) {
     const d = intersectRayAABB(G.px, G.py, G.pz, dx, dy, dz, b, bestD, tmpShotN);
     if (d >= 0 && d <= bestD) { bestD = d; kind = 1; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
@@ -2141,10 +2163,14 @@ function fireWeapon() {
   }
   for (const t of G.targets) {
     if (!t.alive) continue;
-    const crouchOff = t.crouch * 0.26;
-    const hd = intersectRaySphere(G.px, G.py, G.pz, dx, dy, dz, t.x, 1.60 - crouchOff, t.z, 0.19, bestD);
+    const crouchDrop = t.crouch * 0.34;
+    const yRad = t.yaw * DEG, erx = Math.cos(yRad), erz = -Math.sin(yRad);
+    const leanShift = -Math.sin(t.leanRoll * DEG) * 0.44;
+    const hd = intersectRaySphere(G.px, G.py, G.pz, dx, dy, dz, t.x + erx*leanShift, 1.60 - crouchDrop, t.z + erz*leanShift, 0.20, bestD);
     if (hd >= 0 && hd <= bestD) { bestD = hd; kind = 3; hT = t; hnx=-dx; hny=0; hnz=-dz; }
-    tmpBox[0]=t.x-0.30; tmpBox[1]=0.08; tmpBox[2]=t.z-0.24; tmpBox[3]=t.x+0.30; tmpBox[4]=1.48-crouchOff; tmpBox[5]=t.z+0.24;
+    const midX = t.x + erx*(leanShift*0.5), midZ = t.z + erz*(leanShift*0.5);
+    const padX = 0.31 + Math.abs(erx*leanShift)*0.5, padZ = 0.26 + Math.abs(erz*leanShift)*0.5;
+    tmpBox[0]=midX-padX; tmpBox[1]=0.06; tmpBox[2]=midZ-padZ; tmpBox[3]=midX+padX; tmpBox[4]=1.48-crouchDrop; tmpBox[5]=midZ+padZ;
     const bd = intersectRayAABB(G.px, G.py, G.pz, dx, dy, dz, tmpBox, bestD, tmpShotN);
     if (bd >= 0 && bd <= bestD) { bestD = bd; kind = 2; hT = t; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
   }
@@ -2293,10 +2319,10 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   const breatheR = Math.sin(A.idleT * 0.67 + 0.4) * 0.42 * brScale;
 
   // Under-damped mass-spring-damper recoil & asymmetric shoulder-bracing oscillators
-  springStep(A.spKickZ, 0, 195, 19.0, dt);
-  springStep(A.spKickP, 0, 185, 17.5, dt);
-  springStep(A.spKickY, 0, 190, 18.0, dt);
-  springStep(A.spKickR, 0, 185, 17.5, dt);
+  springStep(A.spKickZ, 0, 212, 20.5, dt);
+  springStep(A.spKickP, 0, 198, 18.5, dt);
+  springStep(A.spKickY, 0, 198, 18.5, dt);
+  springStep(A.spKickR, 0, 195, 18.2, dt);
   A.bracePh += dt * (11 + A.braceT * 7);
   A.braceT = expDecay(A.braceT, 0, 3.6, dt);
   springStep(A.spCamBack, 0, A.spCamBack[1]>0 ? 125 : 210, A.spCamBack[1]>0 ? 14.0 : 21.0, dt);
@@ -2332,20 +2358,21 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
       brx=4+Math.sin(A.idleT*0.38)*1.4; bry=-18+Math.cos(A.idleT*0.32)*5.5; brz=-12;
     } else {
       const moveTuck = A.moveB * (1 - A.adsB);
-      const crouchCant = A.crouchB * (1 - A.adsB) * 5.5;
-      bx = lerp(0.118, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.012;
-      by = lerp(-0.114, -0.080, A.adsB) - moveTuck * 0.010 + A.spAdsArc[0] * 0.55;
-      bz = lerp(-0.308, -0.188, A.adsB) - moveTuck * 0.012;
-      brx = moveTuck * -1.8;
-      bry = moveTuck * 2.6;
-      brz = lerp(-11.5, 0, A.adsB) - moveTuck * 6.5 + crouchCant + bobRoll + A.spStrafeRoll[0] * 1.45 + A.spAdsArc[0] * 42;
+      const crouchCant = A.crouchB * (1 - A.adsB) * 5.0;
+      bx = lerp(0.064, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.010;
+      by = lerp(-0.092, -0.080, A.adsB) - moveTuck * 0.008 + A.spAdsArc[0] * 0.65;
+      bz = lerp(-0.268, -0.186, A.adsB) - moveTuck * 0.014;
+      brx = -2.5 * (1 - A.adsB) - moveTuck * 2.0;
+      bry = lerp(13.0, 0, A.adsB) + moveTuck * 2.5;
+      brz = lerp(24.0, 0, A.adsB) + moveTuck * 4.5 + crouchCant + bobRoll + A.spStrafeRoll[0] * 1.45 - A.spAdsArc[0] * 38;
     }
   } else if (G.weapon==='USPS') {
     const moveTuck = A.moveB * (1 - A.adsB);
-    bx = lerp(0.114, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.008;
-    by = lerp(-0.100, -0.044, A.adsB) - moveTuck * 0.008;
-    bz = lerp(-0.314, -0.252, A.adsB) - moveTuck * 0.010;
-    brz = lerp(-12, 0, A.adsB) - moveTuck * 5.5 + bobRoll * 1.1 + A.spStrafeRoll[0] * 1.35;
+    bx = lerp(0.086, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.008;
+    by = lerp(-0.088, -0.044, A.adsB) - moveTuck * 0.006 + A.spAdsArc[0] * 0.45;
+    bz = lerp(-0.292, -0.252, A.adsB) - moveTuck * 0.010;
+    bry = lerp(9.0, 0, A.adsB) + moveTuck * 1.8;
+    brz = lerp(16.0, 0, A.adsB) + moveTuck * 3.5 + bobRoll * 1.1 + A.spStrafeRoll[0] * 1.35 - A.spAdsArc[0] * 26;
   } else {
     bx = 0.185 + A.spStrafeX[0]; by = -0.125; bz = -0.305;
     brx = 12; bry = 22; brz = -16 + bobRoll * 1.2 + A.spStrafeRoll[0] * 1.4;
@@ -2467,19 +2494,19 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   A.px = bx + bobX + breatheX + sx * sc;
   A.py = by + bobY + breatheY + sy * sc + A.spCrouchDip[0] * 0.016 + A.spKickZ[0] * 0.022 + A.spKickP[0] * 0.00075;
   A.pz = bz + bobZ + A.spKickZ[0] + braceLeanZ;
-  A.rx = brx + A.spKickP[0] + braceLeanP + sy * 58 * sc + breatheR * 0.35;
-  A.ry = bry + A.spKickY[0] + sx * -72 * sc;
+  A.rx = brx + A.spKickP[0] + braceLeanP + sy * 64 * sc + breatheR * 0.35;
+  A.ry = bry + A.spKickY[0] + sx * -88 * sc;
   A.rz = brz + A.spKickR[0] + breatheR + sx * 360 * (1 - A.adsB * 0.55);
 }
 
 // === RENDER LOOP ===
 const projM=new Float32Array(16), wProjM=new Float32Array(16), viewM=new Float32Array(16), vpM=new Float32Array(16),
       lViewM=new Float32Array(16), lProjM=new Float32Array(16), lVpM=new Float32Array(16), identM=matIdentity(new Float32Array(16)),
-      modM=new Float32Array(16), locM=new Float32Array(16), chM=new Float32Array(16), mvpM=new Float32Array(16), nMat=new Float32Array(9),
+      modM=new Float32Array(16), locM=new Float32Array(16), chM=new Float32Array(16), torsoM=new Float32Array(16), kneeM=new Float32Array(16), poseOut=new Float32Array(6), mvpM=new Float32Array(16), nMat=new Float32Array(9),
       tmpShotN=[0,0,0], tmpBox=[0,0,0,0,0,0];
 
-matLookAt(lViewM, 8.0, 24, 4.0, 0, 0, -9, 0, 0, -1);
-matOrtho(lProjM, -15, 15, -21, 21, 2, 48);
+matLookAt(lViewM, 12.0, 36, 4.0, 0, 0, -14, 0, 0, -1);
+matOrtho(lProjM, -25, 25, -35, 35, 2, 75);
 matMul(lVpM, lProjM, lViewM);
 
 let cachedTex0 = null, cachedUseTex = -1, cachedMat = null, cachedEm = -999;
@@ -2528,8 +2555,8 @@ function onLookDelta(dx, dy) {
   const sc = 0.14 * G.sens * (G.ads ? 0.58 : 1.0);
   G.yaw += cdx * sc;
   G.pitch = clamp(G.pitch - cdy * sc, -55, 65);
-  A.spSwayX[1] = clamp(A.spSwayX[1] - cdx * sc * 0.032, -0.16, 0.16);
-  A.spSwayY[1] = clamp(A.spSwayY[1] + cdy * sc * 0.024, -0.12, 0.12);
+  A.spSwayX[1] = clamp(A.spSwayX[1] - cdx * sc * 0.038, -0.18, 0.18);
+  A.spSwayY[1] = clamp(A.spSwayY[1] + cdy * sc * 0.028, -0.14, 0.14);
 }
 
 canvas.addEventListener('touchstart', (e) => {
@@ -2755,31 +2782,32 @@ function lerpAngleDeg(a, b, t) {
   return a + diff * clamp(t, 0, 1);
 }
 function enemyFireShot(t, dist) {
-  if (!hasLineOfSight(t.x, 1.48 - t.crouch * 0.24, t.z, G.px, G.py - 0.12, G.pz)) return;
-  t.muzzleFlash = 0.065;
+  if (!hasLineOfSight(t.x, 1.48 - t.crouch * 0.34, t.z, G.px, G.py - 0.12, G.pz)) return;
+  t.muzzleFlash = 0.065; t.recoilKick = 1.0;
   sound.playM4(false);
-  const fx = Math.sin(t.yaw * DEG), fz = Math.cos(t.yaw * DEG);
-  const mx = t.x + fx * 0.55, my = 1.32 - t.crouch * 0.24, mz = t.z + fz * 0.55;
+  const yr = t.yaw * DEG, fx = Math.sin(yr), fz = Math.cos(yr), rx = Math.cos(yr), rz = -Math.sin(yr);
+  const leanOff = -t.leanRoll * 0.011;
+  const mx = t.x + fx * 0.58 + rx * leanOff, my = 1.30 - t.crouch * 0.34, mz = t.z + fz * 0.58 + rz * leanOff;
   const miss = (Math.random()*2-1) * (0.28 + dist * 0.025);
   const tx = G.px + miss, ty = G.py - 0.14 + (Math.random()*2-1)*0.18, tz = G.pz + miss*0.6;
   const tr = G.tracers[G.tIdx]; G.tIdx = (G.tIdx+1)%G.tracers.length;
   tr.a = true; tr.enemy = true; tr.x0 = mx; tr.y0 = my; tr.z0 = mz; tr.x1 = tx; tr.y1 = ty; tr.z1 = tz; tr.age = 0; tr.life = 0.11;
 
-  const moveEvade = Math.hypot(G.velX, G.velZ) > 2.2 ? 0.65 : 1.0;
-  const crouchEvade = G.crouch ? 0.72 : 1.0;
-  const hitChance = clamp((0.36 - dist * 0.015) * moveEvade * crouchEvade, 0.08, 0.34);
+  const moveEvade = Math.hypot(G.velX, G.velZ) > 1.2 ? 0.62 : 1.0;
+  const crouchEvade = G.crouch ? 0.68 : 1.0;
+  const hitChance = clamp((0.30 - dist * 0.011) * moveEvade * crouchEvade, 0.10, 0.28);
   if (Math.random() < hitChance) {
-    // Realistic 1-shot lethality for the player too!
     G.hp = 0;
     G.damageFlash = 1.0; G.timeSinceHit = 0;
-    A.spSwayX[1] = clamp(A.spSwayX[1] - (Math.random()*2-1)*4.5*0.032, -0.16, 0.16);
-    A.spSwayY[1] = clamp(A.spSwayY[1] - 5.0*0.024, -0.12, 0.12);
+    A.spSwayX[1] = clamp(A.spSwayX[1] - (Math.random()*2-1)*5.0*0.038, -0.18, 0.18);
+    A.spSwayY[1] = clamp(A.spSwayY[1] - 7.5*0.028, -0.14, 0.14);
     G.phase = 'GAME_OVER'; G.firing = false;
-    G.kfText = 'KIA'; G.kfA = 2.2;
+    G.kfText = 'KIA'; G.kfA = 2.0;
   }
 }
 
 function updateWorld(dt, canEnemiesShoot) {
+  const waveSpeed = 1 + (G.wave - 1) * 0.08;
   if (canEnemiesShoot && G.waveTransitionPending) {
     G.waveClearTimer -= dt;
     if (G.waveClearTimer <= 0) {
@@ -2788,104 +2816,97 @@ function updateWorld(dt, canEnemiesShoot) {
       G.res.M4A1 = Math.min(240, G.res.M4A1 + 60);
       G.res.USPS = Math.min(96, G.res.USPS + 24);
       setupHouseEnemies(G.wave);
-      G.kfText = `WAVE ${G.wave}`; G.kfA = 2.2;
+      G.kfText = `WAVE ${G.wave}`; G.kfA = 2.0;
     }
   }
 
   for (const t of G.targets) {
     t.flash = Math.max(0, t.flash - dt*5);
     t.muzzleFlash = Math.max(0, t.muzzleFlash - dt);
+    t.recoilKick = expDecay(t.recoilKick, 0, 14, dt);
     if (t.alive) {
+      t.panicTimer = Math.max(0, t.panicTimer - dt);
       const dxP = G.px - t.x, dzP = G.pz - t.z, distP = Math.max(0.01, Math.hypot(dxP, dzP));
       t.losTimer -= dt;
       if (t.losTimer <= 0) {
         t.losTimer = 0.09;
-        t.lastSees = canEnemiesShoot && distP < 24 && hasLineOfSight(t.x, 1.48 - t.crouch * 0.24, t.z, G.px, G.py - 0.12, G.pz);
+        t.lastSees = canEnemiesShoot && distP < 44 && hasLineOfSight(t.x, 1.48 - t.crouch * 0.34, t.z, G.px, G.py - 0.12, G.pz);
       }
-      const sees = t.lastSees;
-      t.panicTimer = Math.max(0, t.panicTimer - dt);
-      t.stateTimer -= dt;
+      const sees = canEnemiesShoot && t.lastSees;
+      let goalX = t.cx, goalZ = t.cz, targetCrouch = 0.86, targetLeanDeg = 0, targetTorsoDeg = 8, speedMul = 1.0;
 
       if (t.aiState === 0) {
-        // HIDE: crouch behind wall/pier cover and listen/recover
-        t.crouch = expDecay(t.crouch, 0.78, 7, dt);
-        t.aimWeight = expDecay(t.aimWeight, 0.35, 5, dt);
-        const stepX = (t.cx - t.x) * Math.min(1, 5 * dt);
-        const stepZ = (t.cz - t.z) * Math.min(1, 5 * dt);
-        t.x += stepX; t.z += stepZ;
-        t.walkCycle += Math.hypot(stepX, stepZ) * 6.5;
-        t.yaw = lerpAngleDeg(t.yaw, Math.atan2(dxP, dzP)*57.29578, 6*dt);
-
-        if (sees && t.panicTimer <= 0) {
-          t.alertTime += dt;
-          if (t.alertTime > 0.65) {
-            t.fireTimer -= dt;
-            if (t.fireTimer <= 0) {
-              t.fireTimer = (1.15 + Math.random()*0.90) / (1 + (G.wave - 1)*0.07);
-              enemyFireShot(t, distP);
+        if (sees) {
+          t.aiState = 1; t.burstLeft = 1 + Math.floor(Math.random()*2); t.alertTime = 0.16;
+          t.fireTimer = (0.38 + Math.random()*0.22) / (1 + (G.wave - 1)*0.06);
+        } else if (canEnemiesShoot) {
+          t.stateTimer -= dt * (t.panicTimer > 0 ? 0.45 : 1.0);
+          if (t.stateTimer <= 0) {
+            const neighbors = COVER_NODES[t.nodeIdx].nb;
+            const wantFlank = (t.peekCount >= 2 || (t.panicTimer > 0 && Math.random() < 0.65)) && neighbors.length > 0;
+            let nextNode = -1;
+            if (wantFlank) {
+              for (const n of neighbors) {
+                if (!G.targets.some(other => other !== t && other.alive && other.nodeIdx === n)) { nextNode = n; break; }
+              }
+            }
+            if (nextNode >= 0) {
+              t.nodeIdx = nextNode; const cn = COVER_NODES[nextNode];
+              t.cx = cn.cx; t.cz = cn.cz; t.px = cn.px; t.pz = cn.pz; t.spd = cn.spd;
+              t.peekCount = 0; t.aiState = 3; t.stateTimer = 4.5;
+            } else {
+              t.aiState = 1; t.burstLeft = 1 + Math.floor(Math.random()*2); t.stateTimer = 1.55 + Math.random()*0.75;
+              t.alertTime = 0; t.fireTimer = (0.44 + Math.random()*0.22) / (1 + (G.wave - 1)*0.06);
             }
           }
-        } else { t.alertTime = 0; }
-
-        if (canEnemiesShoot && t.stateTimer <= 0 && t.panicTimer <= 0) {
-          t.aiState = 1;
-          t.stateTimer = 1.65 + Math.random()*1.25;
-          t.fireTimer = 0.55 + Math.random()*0.35;
         }
       } else if (t.aiState === 1) {
-        // PEEK: step out to corner/window, raise posture, engage with short burst
-        t.crouch = expDecay(t.crouch, 0.0, 8, dt);
-        const toX = t.px - t.x, toZ = t.pz - t.z, toD = Math.hypot(toX, toZ);
-        if (toD > 0.08) {
-          const step = Math.min(toD, t.spd * dt);
-          t.x += (toX / toD) * step; t.z += (toZ / toD) * step;
-          t.walkCycle += step * 7.2;
-        }
-        t.yaw = lerpAngleDeg(t.yaw, Math.atan2(dxP, dzP)*57.29578, 10*dt);
+        goalX = t.px; goalZ = t.pz; targetCrouch = 0.28; targetLeanDeg = computeLeanRollForTarget(t, G.px, G.pz); targetTorsoDeg = 12; speedMul = 1.15;
         if (sees) {
           t.alertTime += dt;
-          t.aimWeight = expDecay(t.aimWeight, 1.0, 9, dt);
-          if (t.alertTime > 0.48) {
+          if (t.alertTime > 0.30) {
             t.fireTimer -= dt;
-            if (t.fireTimer <= 0) {
-              t.fireTimer = (1.05 + Math.random()*0.80) / (1 + (G.wave - 1)*0.07);
+            if (t.fireTimer <= 0 && t.burstLeft > 0) {
+              t.burstLeft--; t.fireTimer = 0.30;
               enemyFireShot(t, distP);
+              if (t.burstLeft <= 0) { t.aiState = 2; t.peekCount++; t.stateTimer = 1.15 + Math.random()*1.25; }
             }
           }
         } else {
-          t.alertTime = 0;
-          t.aimWeight = expDecay(t.aimWeight, 0.45, 5, dt);
+          t.stateTimer -= dt;
+          if (t.stateTimer <= 0) { t.aiState = 2; t.peekCount++; t.stateTimer = 1.0 + Math.random()*1.1; }
         }
-        if (t.stateTimer <= 0 || t.panicTimer > 0) {
-          t.aiState = 2;
-          t.stateTimer = 1.45 + Math.random()*1.35;
-        }
+      } else if (t.aiState === 2) {
+        goalX = t.cx; goalZ = t.cz; targetCrouch = 0.90; targetLeanDeg = 0; targetTorsoDeg = 16; speedMul = 1.42;
+        if (Math.hypot(goalX - t.x, goalZ - t.z) < 0.14) { t.aiState = 0; t.stateTimer = 1.0 + Math.random()*1.3; }
       } else {
-        // RETREAT: quickly pull back into cover crouched to preserve life!
-        t.crouch = expDecay(t.crouch, 0.85, 10, dt);
-        t.aimWeight = expDecay(t.aimWeight, 0.2, 6, dt);
-        const toX = t.cx - t.x, toZ = t.cz - t.z, toD = Math.hypot(toX, toZ);
-        if (toD > 0.08) {
-          const step = Math.min(toD, t.spd * 1.35 * dt);
-          t.x += (toX / toD) * step; t.z += (toZ / toD) * step;
-          t.walkCycle += step * 8.2;
-        }
-        t.yaw = lerpAngleDeg(t.yaw, Math.atan2(dxP, dzP)*57.29578, 7*dt);
-        t.alertTime = 0;
-        if (toD <= 0.15 && t.stateTimer <= 0) {
-          t.aiState = 0;
-          t.stateTimer = 1.2 + Math.random()*1.6;
-        }
+        goalX = t.cx; goalZ = t.cz; targetCrouch = 0.22; targetLeanDeg = 0; targetTorsoDeg = 18; speedMul = 1.48;
+        t.stateTimer -= dt;
+        if (Math.hypot(goalX - t.x, goalZ - t.z) < 0.16 || t.stateTimer <= 0) { t.aiState = 0; t.stateTimer = 0.7 + Math.random()*0.9; }
       }
+
+      t.crouch = expDecay(t.crouch, targetCrouch, 7.5, dt);
+      t.leanRoll = expDecay(t.leanRoll, targetLeanDeg, 8.2, dt);
+      t.torsoLean = expDecay(t.torsoLean, targetTorsoDeg, 7.5, dt);
+
+      const gx = goalX - t.x, gz = goalZ - t.z, gDist = Math.hypot(gx, gz);
+      if (gDist > 0.04) {
+        const moveSpd = t.spd * waveSpeed * speedMul, step = Math.min(gDist, moveSpd * dt);
+        t.x += (gx / gDist) * step; t.z += (gz / gDist) * step;
+        t.walkCycle += step * 7.4;
+        t.moveSpeedRatio = expDecay(t.moveSpeedRatio, clamp(moveSpd / 3.4, 0.35, 1.15), 10, dt);
+      } else {
+        t.moveSpeedRatio = expDecay(t.moveSpeedRatio, 0, 11, dt);
+      }
+
+      t.aimWeight = expDecay(t.aimWeight, (sees || t.aiState === 1) ? 1.0 : 0.28, 7.5, dt);
+      const lookYaw = (sees || t.aiState === 1 || gDist < 0.18) ? Math.atan2(dxP, dzP)*57.29578 : Math.atan2(gx, gz)*57.29578;
+      t.yaw = lerpAngleDeg(t.yaw, lookYaw, 9.5 * dt);
     } else {
-      t.crouch = expDecay(t.crouch, 0, 8, dt);
       t.fallVel += 420 * dt;
       const targetAngle = 86;
       t.fallAngle = Math.min(targetAngle, t.fallAngle + t.fallVel * dt);
-      if (t.fallAngle >= targetAngle && t.fallVel > 40) {
-        t.fallVel = -t.fallVel * 0.18;
-        spawnSmoke(t.x, 0.12, t.z, false);
-      }
+      if (t.fallAngle >= targetAngle && t.fallVel > 40) { t.fallVel = -t.fallVel * 0.18; spawnSmoke(t.x, 0.12, t.z, false); }
       const prog = clamp(t.fallAngle / targetAngle, 0, 1);
       t.crumpleY = lerp(0, -0.18, smoothstep(prog * 1.4));
       t.fallRoll = lerp(0, t.targetRoll, prog);
@@ -2910,46 +2931,86 @@ function updatePools(dt) {
   }
 }
 
+function computeEnemyPose(t, out) {
+  const crouchFlex = t.alive ? t.crouch * 54 : (t.crouch * 36 * (1 - t.armDrop));
+  const walkScale = t.alive ? (t.moveSpeedRatio * (1 - t.crouch * 0.35)) : 0;
+  const sRad = t.walkCycle;
+  const swingL = t.alive ? Math.sin(sRad) * (25 - t.crouch * 8) * Math.max(0.18, walkScale) : t.legFold * 26;
+  const swingR = t.alive ? -Math.sin(sRad) * (25 - t.crouch * 8) * Math.max(0.18, walkScale) : -t.legFold * 18;
+  const thighL = -crouchFlex + swingL, thighR = -crouchFlex + swingR;
+  const kneeL = crouchFlex * 1.84 + Math.max(0, Math.cos(sRad)) * 28 * walkScale + t.legFold * 56;
+  const kneeR = crouchFlex * 1.84 + Math.max(0, -Math.cos(sRad)) * 28 * walkScale + t.legFold * 40;
+  const hL = Math.cos(thighL * DEG) + Math.cos((thighL + kneeL) * DEG);
+  const hR = Math.cos(thighR * DEG) + Math.cos((thighR + kneeR) * DEG);
+  out[0] = clamp(0.44 * Math.max(hL, hR), 0.42, 0.88);
+  out[1] = t.torsoLean + t.crouch * 22 + t.aimWeight * 7 - t.recoilKick * 8;
+  out[2] = thighL; out[3] = kneeL; out[4] = thighR; out[5] = kneeR;
+}
 function buildEnemyRootMatrix(t, out) {
   matIdentity(out);
   const proneLift = clamp(t.fallAngle / 86, 0, 1) * 0.14;
-  const crouchDrop = -t.crouch * 0.26;
-  matTranslate(out, t.x, t.crumpleY + proneLift + crouchDrop, t.z);
+  matTranslate(out, t.x, t.crumpleY + proneLift, t.z);
   matRotateY(out, t.yaw + t.fallYaw);
   matTranslate(out, 0, 0.24, 0);
   matRotateX(out, t.fallAngle * t.fallDirSign);
   matRotateZ(out, t.fallRoll);
   matTranslate(out, 0, -0.24, 0);
 }
+function buildEnemyTorsoMatrix(t, root, hipY, torsoPitch, out) {
+  const lean = t.leanRoll * (1 - t.armDrop);
+  matIdentity(locM); matTranslate(locM, 0, hipY, 0);
+  matRotateZ(locM, lean); matRotateX(locM, torsoPitch);
+  matTranslate(locM, 0, -0.88, 0);
+  matMul(out, root, locM);
+}
+function drawEnemyLeg(t, hipX, hipY, thighDeg, kneeDeg, foldSign, flashAdd) {
+  matIdentity(locM); matTranslate(locM, hipX, hipY, 0);
+  matRotateX(locM, thighDeg); matRotateZ(locM, t.legFold * 12 * foldSign);
+  matMul(chM, modM, locM); drawPbr(ENEMY_THIGH, chM, vpM, flashAdd);
+  matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, kneeDeg);
+  matMul(locM, chM, kneeM); drawPbr(ENEMY_SHIN, locM, vpM, flashAdd);
+}
+function drawEnemyShadowLeg(t, hipX, hipY, thighDeg, kneeDeg, foldSign) {
+  matIdentity(locM); matTranslate(locM, hipX, hipY, 0);
+  matRotateX(locM, thighDeg); matRotateZ(locM, t.legFold * 12 * foldSign);
+  matMul(chM, modM, locM); drawShadow(ENEMY_THIGH, chM);
+  matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, kneeDeg);
+  matMul(locM, chM, kneeM); drawShadow(ENEMY_SHIN, locM);
+}
 function drawEnemyAgent(t) {
+  computeEnemyPose(t, poseOut);
+  const hipY = poseOut[0], torsoPitch = poseOut[1];
   buildEnemyRootMatrix(t, modM);
+  buildEnemyTorsoMatrix(t, modM, hipY, torsoPitch, torsoM);
   const fl = t.flash * 1.1;
-  drawPbr(ENEMY_TORSO, modM, vpM, fl);
-  drawPbr(ENEMY_VEST, modM, vpM, fl);
+  drawPbr(ENEMY_TORSO, torsoM, vpM, fl);
+  drawPbr(ENEMY_VEST, torsoM, vpM, fl);
 
-  matIdentity(locM); matTranslate(locM, 0, 1.48, 0); matRotateX(locM, t.headSnap); matTranslate(locM, 0, -1.48, 0);
-  matMul(chM, modM, locM);
+  const lean = t.leanRoll * (1 - t.armDrop);
+  matIdentity(locM); matTranslate(locM, 0, 1.48, 0);
+  matRotateX(locM, -torsoPitch * 0.70 + t.headSnap);
+  matRotateZ(locM, -lean * 0.52);
+  matTranslate(locM, 0, -1.48, 0);
+  matMul(chM, torsoM, locM);
   drawPbr(ENEMY_HEAD, chM, vpM, fl);
   drawPbr(ENEMY_CAP, chM, vpM, fl);
 
-  const stride = t.alive ? Math.sin(t.walkCycle)*26 : t.legFold*28;
-  const strideR = t.alive ? -Math.sin(t.walkCycle)*26 : -t.legFold*18;
-  matIdentity(locM); matTranslate(locM, 0, 0.88, 0); matRotateX(locM, stride); matRotateZ(locM, t.legFold*14);
-  matMul(chM, modM, locM); drawPbr(ENEMY_LEG_L, chM, vpM, fl);
+  drawEnemyLeg(t, -0.105, hipY, poseOut[2], poseOut[3], 1, fl);
+  drawEnemyLeg(t, 0.105, hipY, poseOut[4], poseOut[5], -1, fl);
 
-  matIdentity(locM); matTranslate(locM, 0, 0.88, 0); matRotateX(locM, strideR); matRotateZ(locM, -t.legFold*12);
-  matMul(chM, modM, locM); drawPbr(ENEMY_LEG_R, chM, vpM, fl);
+  const armAim = -t.aimWeight * 48 - torsoPitch * 0.65 + t.armDrop * 44 - t.recoilKick * 11;
+  matIdentity(locM); matTranslate(locM, -0.24, 1.38, 0.02 - t.recoilKick * 0.03);
+  matRotateX(locM, armAim); matRotateZ(locM, t.armDrop * 34);
+  matMul(chM, torsoM, locM); drawPbr(ENEMY_ARM_L, chM, vpM, fl);
 
-  const armAim = -t.aimWeight*48 + t.armDrop*44;
-  matIdentity(locM); matTranslate(locM, -0.24, 1.38, 0.02); matRotateX(locM, armAim); matRotateZ(locM, t.armDrop*34);
-  matMul(chM, modM, locM); drawPbr(ENEMY_ARM_L, chM, vpM, fl);
+  matIdentity(locM); matTranslate(locM, 0.24, 1.38, 0.02 - t.recoilKick * 0.03);
+  matRotateX(locM, armAim); matRotateZ(locM, -t.armDrop * 38);
+  matMul(chM, torsoM, locM); drawPbr(ENEMY_ARM_R, chM, vpM, fl);
 
-  matIdentity(locM); matTranslate(locM, 0.24, 1.38, 0.02); matRotateX(locM, armAim); matRotateZ(locM, -t.armDrop*38);
-  matMul(chM, modM, locM); drawPbr(ENEMY_ARM_R, chM, vpM, fl);
-
-  matIdentity(locM); matTranslate(locM, 0.14, 1.24 + t.aimWeight*0.08, 0.16);
-  matRotateX(locM, (1 - t.aimWeight)*26 + t.armDrop*35); matRotateY(locM, t.armDrop*45);
-  matMul(chM, modM, locM); drawPbr(ENEMY_RIFLE, chM, vpM);
+  matIdentity(locM); matTranslate(locM, 0.14, 1.24 + t.aimWeight * 0.08, 0.16 - t.recoilKick * 0.042);
+  matRotateX(locM, (1 - t.aimWeight)*26 - torsoPitch * 0.72 + t.armDrop*35 - t.recoilKick * 9);
+  matRotateY(locM, t.armDrop*45);
+  matMul(chM, torsoM, locM); drawPbr(ENEMY_RIFLE, chM, vpM);
 }
 
 function renderScene() {
@@ -2957,14 +3018,14 @@ function renderScene() {
   const spec = WEAPONS[G.weapon];
   const baseFov = lerp(68, spec.adsFov, A.adsB) + A.fovOff - A.autoZoom - A.hsZoom;
   const fov = G.phase === 'TITLE' ? 58 : clamp(baseFov, 30, 82);
-  matPerspective(projM, fov, aspect, 0.1, 95);
+  matPerspective(projM, fov, aspect, 0.1, 140);
   matPerspective(wProjM, G.phase==='TITLE'?52:58, aspect, 0.03, 5);
 
   let cx,cy,cz;
   if (G.phase === 'TITLE') {
     const t = G.titleT;
-    cx = Math.sin(t*0.25)*1.4; cy = 2.05+Math.cos(t*0.35)*0.10; cz = 7.6;
-    matLookAt(viewM, cx, cy, cz, Math.sin(t*0.18)*1.2, 1.65, -3.5, 0, 1, 0);
+    cx = Math.sin(t*0.25)*2.2; cy = 2.15+Math.cos(t*0.35)*0.12; cz = 15.5;
+    matLookAt(viewM, cx, cy, cz, Math.sin(t*0.18)*1.6, 1.85, -4.0, 0, 1, 0);
   } else {
     const yr = (G.yaw + A.camY)*DEG, pr = (G.pitch + A.camP)*DEG;
     const pushBack = clamp(A.camPushZ, 0, 0.088);
@@ -2991,10 +3052,12 @@ function renderScene() {
     if (envShadowMesh) drawShadowMesh(envShadowMesh, modM);
     for (const t of G.targets) {
       if (!t.alive && t.fallAngle > 65) continue;
+      computeEnemyPose(t, poseOut);
       buildEnemyRootMatrix(t, modM);
-      drawShadow(ENEMY_TORSO, modM); drawShadow(ENEMY_HEAD, modM);
-      matIdentity(locM); matTranslate(locM, 0, 0.88, 0); matMul(chM, modM, locM);
-      drawShadow(ENEMY_LEG_L, chM); drawShadow(ENEMY_LEG_R, chM);
+      buildEnemyTorsoMatrix(t, modM, poseOut[0], poseOut[1], torsoM);
+      drawShadow(ENEMY_TORSO, torsoM); drawShadow(ENEMY_HEAD, torsoM);
+      drawEnemyShadowLeg(t, -0.105, poseOut[0], poseOut[2], poseOut[3], 1);
+      drawEnemyShadowLeg(t, 0.105, poseOut[0], poseOut[4], poseOut[5], -1);
     }
     for (const dr of G.drums) if (dr.alive) { matIdentity(modM); matTranslate(modM, dr.x, 0, dr.z); drawShadow(DRUM_PART, modM); }
 
@@ -3017,7 +3080,7 @@ function renderScene() {
   gl.uniform3f(U.lDir, 0.3396, 0.8590, 0.3796); gl.uniform3f(U.lCol, 2.25, 2.18, 2.04);
   gl.uniform3f(U.fDir, -0.5256, 0.5054, -0.6873); gl.uniform3f(U.fCol, 0.62, 0.68, 0.78);
   gl.uniform3f(U.pPos, G.pX, G.pY, G.pZ); gl.uniform3f(U.pCol, G.pR, G.pG, G.pB); gl.uniform1f(U.pInt, G.pI);
-  gl.uniform3f(U.fogCol, 0.46, 0.54, 0.62); gl.uniform1f(U.fogDen, 0.0085); gl.uniform1f(U.isVM, 0.0);
+  gl.uniform3f(U.fogCol, 0.48, 0.56, 0.64); gl.uniform1f(U.fogDen, 0.0052); gl.uniform1f(U.isVM, 0.0);
 
   matIdentity(modM);
   for (const p of envStatic) drawPbr(p, modM, vpM);
@@ -3039,8 +3102,8 @@ function renderScene() {
   }
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
   for (const t of G.targets) if (t.alive && t.muzzleFlash > 0) {
-    const fx = Math.sin(t.yaw * DEG), fz = Math.cos(t.yaw * DEG);
-    matIdentity(modM); matTranslate(modM, t.x + fx*0.72, 1.32 - t.crouch*0.24, t.z + fz*0.72); matRotateY(modM, -G.yaw); matScale(modM, 0.42, 0.42, 1);
+    const yr = t.yaw * DEG, fx = Math.sin(yr), fz = Math.cos(yr), rx = Math.cos(yr), rz = -Math.sin(yr), leanOff = -t.leanRoll * 0.011;
+    matIdentity(modM); matTranslate(modM, t.x + fx*0.72 + rx*leanOff, 1.30 - t.crouch*0.34, t.z + fz*0.72 + rz*leanOff); matRotateY(modM, -G.yaw); matScale(modM, 0.42, 0.42, 1);
     matMul(mvpM, vpM, modM); drawUnlit(QUAD_MESH, mvpM, TEX.flashStar, 1, 0.78, 0.32, 0.95);
   }
   for (const tr of G.tracers) if (tr.a) {

@@ -61,12 +61,15 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     private val lightVPMat = FloatArray(16)
     private val identityMat = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
     private val modelMat = FloatArray(16)
+    private val torsoMat = FloatArray(16)
     private val localMat = FloatArray(16)
+    private val kneeMat = FloatArray(16)
     private val childMat = FloatArray(16)
     private val mvpMat = FloatArray(16)
     private val normalMat = FloatArray(9)
     private val tmpVec = FloatArray(3)
     private val weaponProjMat = FloatArray(16)
+    private val poseOut = FloatArray(6) // [hipY, torsoPitch, thighL, kneeL, thighR, kneeR]
 
     // GL state cache to avoid redundant texture binds and uniform uploads per frame
     private var cachedTex0 = -1
@@ -103,9 +106,9 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         unlitShader = ShaderProgram(ShaderProgram.UNLIT_VERTEX_SHADER, ShaderProgram.UNLIT_FRAGMENT_SHADER)
         cacheUniforms()
 
-        // Overhead directional sunlight shadow frustum covering house & courtyard X in [-14, 14], Z in [-29, 11]
-        Matrix.setLookAtM(lightViewMat, 0, 8.0f, 24f, 4.0f, 0f, 0f, -9f, 0f, 0f, -1f)
-        Matrix.orthoM(lightProjMat, 0, -15f, 15f, -21f, 21f, 2f, 48f)
+        // Overhead directional sunlight shadow frustum covering 44m x 64m compound (X: -22..22, Z: -46..18)
+        Matrix.setLookAtM(lightViewMat, 0, 12.0f, 36f, 4.0f, 0f, 0f, -14f, 0f, 0f, -1f)
+        Matrix.orthoM(lightProjMat, 0, -25f, 25f, -35f, 35f, 2f, 75f)
         Matrix.multiplyMM(lightVPMat, 0, lightProjMat, 0, lightViewMat, 0)
 
         textures = ProceduralTextures()
@@ -215,17 +218,17 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         }
         val baseFov = Math3D.lerp(68f, targetAdsFov, anim.adsBlend) + anim.camFovOffset - anim.autoFireZoom - anim.headshotZoom
         val fov = if (engine.phase == GamePhase.TITLE) 58f else baseFov.coerceIn(30f, 82f)
-        Matrix.perspectiveM(projMat, 0, fov, aspect, 0.1f, 95f)
+        Matrix.perspectiveM(projMat, 0, fov, aspect, 0.1f, 140f)
         Matrix.perspectiveM(weaponProjMat, 0, if (engine.phase == GamePhase.TITLE) 52f else 58f, aspect, 0.03f, 5f)
 
-        // Camera position & look matrix (dramatic slow orbit on title screen!)
+        // Camera position & look matrix (dramatic slow orbit across enlarged compound courtyard!)
         val camX: Float; val camY: Float; val camZ: Float
         if (engine.phase == GamePhase.TITLE) {
             val t = engine.titleOrbitTime
-            camX = sin(t * 0.25f) * 1.4f
-            camY = 2.05f + cos(t * 0.35f) * 0.10f
-            camZ = 7.6f
-            Matrix.setLookAtM(viewMat, 0, camX, camY, camZ, sin(t * 0.18f) * 1.2f, 1.65f, -3.5f, 0f, 1f, 0f)
+            camX = sin(t * 0.25f) * 2.2f
+            camY = 2.15f + cos(t * 0.35f) * 0.12f
+            camZ = 15.5f
+            Matrix.setLookAtM(viewMat, 0, camX, camY, camZ, sin(t * 0.18f) * 1.6f, 1.85f, -4.0f, 0f, 1f, 0f)
         } else {
             val yawRad = (engine.yaw + anim.camRecoilYaw) * Math3D.DEG_TO_RAD
             val pushBack = anim.camPushZ.coerceIn(0f, 0.088f)
@@ -263,14 +266,13 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             drawShadowMesh(env.shadowStaticMesh, modelMat)
             for (t in engine.targets) {
                 if (!t.alive && t.fallAngle > 65f) continue
+                computeEnemyPose(t, poseOut)
                 buildEnemyRootMatrix(t, modelMat)
-                drawShadowPart(env.enemyTorsoMesh, modelMat)
-                drawShadowPart(env.enemyHeadMesh, modelMat)
-                Matrix.setIdentityM(localMat, 0)
-                Matrix.translateM(localMat, 0, 0f, 0.88f, 0f)
-                Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
-                drawShadowPart(env.enemyLegLMesh, childMat)
-                drawShadowPart(env.enemyLegRMesh, childMat)
+                buildEnemyTorsoMatrix(t, modelMat, poseOut[0], poseOut[1], torsoMat)
+                drawShadowPart(env.enemyTorsoMesh, torsoMat)
+                drawShadowPart(env.enemyHeadMesh, torsoMat)
+                drawEnemyShadowLeg(t, -0.105f, poseOut[0], poseOut[2], poseOut[3], 1f)
+                drawEnemyShadowLeg(t, 0.105f, poseOut[0], poseOut[4], poseOut[5], -1f)
             }
             for (dr in engine.drums) {
                 if (!dr.alive) continue
@@ -303,8 +305,8 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniform3f(uPointPos, engine.pointLightX, engine.pointLightY, engine.pointLightZ)
         GLES30.glUniform3f(uPointColor, engine.pointLightR, engine.pointLightG, engine.pointLightB)
         GLES30.glUniform1f(uPointIntensity, engine.pointLightIntensity)
-        GLES30.glUniform3f(uFogColor, 0.46f, 0.54f, 0.62f)
-        GLES30.glUniform1f(uFogDensity, 0.0085f)
+        GLES30.glUniform3f(uFogColor, 0.48f, 0.56f, 0.64f)
+        GLES30.glUniform1f(uFogDensity, 0.0052f)
         GLES30.glUniform1f(uIsViewModel, 0.0f)
         GLES30.glUniform1i(uTex, 0)
 
@@ -368,10 +370,19 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
         for (t in engine.targets) {
             if (!t.alive || t.muzzleFlash <= 0f) continue
-            val fx = sin(t.yaw * Math3D.DEG_TO_RAD)
-            val fz = cos(t.yaw * Math3D.DEG_TO_RAD)
+            val yawRad = t.yaw * Math3D.DEG_TO_RAD
+            val fx = sin(yawRad)
+            val fz = cos(yawRad)
+            val rx = cos(yawRad)
+            val rz = -sin(yawRad)
+            val leanOff = -t.leanRoll * 0.011f
             Matrix.setIdentityM(modelMat, 0)
-            Matrix.translateM(modelMat, 0, t.x + fx * 0.72f, 1.32f - t.crouch * 0.24f, t.z + fz * 0.72f)
+            Matrix.translateM(
+                modelMat, 0,
+                t.x + fx * 0.72f + rx * leanOff,
+                1.30f - t.crouch * 0.34f,
+                t.z + fz * 0.72f + rz * leanOff
+            )
             Matrix.rotateM(modelMat, 0, -engine.yaw, 0f, 1f, 0f)
             Matrix.scaleM(modelMat, 0, 0.42f, 0.42f, 1f)
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
@@ -624,75 +635,130 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         for (p in rig.hand) drawPbrPart(p, modelMat, weaponProjMat)
     }
 
+    private fun computeEnemyPose(t: com.example.game.TacticalTarget, out: FloatArray) {
+        val crouchFlex = if (t.alive) t.crouch * 54f else (t.crouch * 36f * (1f - t.armDrop))
+        val walkScale = if (t.alive) (t.moveSpeedRatio * (1f - t.crouch * 0.35f)) else 0f
+        val sRad = t.walkCycle
+        val swingL = if (t.alive) sin(sRad) * (25f - t.crouch * 8f) * walkScale.coerceAtLeast(0.18f) else t.legFold * 26f
+        val swingR = if (t.alive) -sin(sRad) * (25f - t.crouch * 8f) * walkScale.coerceAtLeast(0.18f) else -t.legFold * 18f
+        val thighL = -crouchFlex + swingL
+        val thighR = -crouchFlex + swingR
+        val kneeL = crouchFlex * 1.84f + maxOf(0f, cos(sRad)) * 28f * walkScale + t.legFold * 56f
+        val kneeR = crouchFlex * 1.84f + maxOf(0f, -cos(sRad)) * 28f * walkScale + t.legFold * 40f
+
+        val hL = cos(thighL * Math3D.DEG_TO_RAD) + cos((thighL + kneeL) * Math3D.DEG_TO_RAD)
+        val hR = cos(thighR * Math3D.DEG_TO_RAD) + cos((thighR + kneeR) * Math3D.DEG_TO_RAD)
+        val hipY = (0.44f * maxOf(hL, hR)).coerceIn(0.42f, 0.88f)
+        val torsoPitch = t.torsoLean + t.crouch * 22f + t.aimWeight * 7f - t.recoilKick * 8f
+
+        out[0] = hipY
+        out[1] = torsoPitch
+        out[2] = thighL
+        out[3] = kneeL
+        out[4] = thighR
+        out[5] = kneeR
+    }
+
     private fun buildEnemyRootMatrix(t: com.example.game.TacticalTarget, out: FloatArray) {
         Matrix.setIdentityM(out, 0)
-        // Slight floor lift during full prone collapse + tactical crouch dip behind cover
         val proneLift = (t.fallAngle / 86f).coerceIn(0f, 1f) * 0.14f
-        val crouchDrop = if (t.alive) -t.crouch * 0.26f else 0f
-        Matrix.translateM(out, 0, t.x, t.crumpleY + proneLift + crouchDrop, t.z)
+        Matrix.translateM(out, 0, t.x, t.crumpleY + proneLift, t.z)
         Matrix.rotateM(out, 0, t.yaw + t.fallYaw, 0f, 1f, 0f)
-        // Pivot ragdoll fall around knees/pelvis (~0.24m up)
+        // Pivot ragdoll collapse cleanly around knees/pelvis
         Matrix.translateM(out, 0, 0f, 0.24f, 0f)
         Matrix.rotateM(out, 0, t.fallAngle * t.fallDirSign, 1f, 0f, 0f)
         Matrix.rotateM(out, 0, t.fallRoll, 0f, 0f, 1f)
         Matrix.translateM(out, 0, 0f, -0.24f, 0f)
     }
 
-    private fun drawEnemyAgent(t: com.example.game.TacticalTarget) {
-        buildEnemyRootMatrix(t, modelMat)
-        val flashAdd = t.hitFlash * 1.1f
-        drawPbrPart(env.enemyTorsoMesh, modelMat, vpMat, emissiveOverride = flashAdd)
-        drawPbrPart(env.enemyVestMesh, modelMat, vpMat, emissiveOverride = flashAdd)
+    private fun buildEnemyTorsoMatrix(t: com.example.game.TacticalTarget, root: FloatArray, hipY: Float, torsoPitch: Float, out: FloatArray) {
+        val lean = t.leanRoll * (1f - t.armDrop)
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0f, hipY, 0f)
+        Matrix.rotateM(localMat, 0, lean, 0f, 0f, 1f)
+        Matrix.rotateM(localMat, 0, torsoPitch, 1f, 0f, 0f)
+        Matrix.translateM(localMat, 0, 0f, -0.88f, 0f)
+        Matrix.multiplyMM(out, 0, root, 0, localMat, 0)
+    }
 
-        // Head with fatal snap-back
+    private fun drawEnemyLeg(t: com.example.game.TacticalTarget, hipX: Float, hipY: Float, thighDeg: Float, kneeDeg: Float, foldSign: Float, flashAdd: Float) {
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, hipX, hipY, 0f)
+        Matrix.rotateM(localMat, 0, thighDeg, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, t.legFold * 12f * foldSign, 0f, 0f, 1f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawPbrPart(env.enemyThighMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        Matrix.setIdentityM(kneeMat, 0)
+        Matrix.translateM(kneeMat, 0, 0f, -0.44f, 0f)
+        Matrix.rotateM(kneeMat, 0, kneeDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(localMat, 0, childMat, 0, kneeMat, 0)
+        drawPbrPart(env.enemyShinMesh, localMat, vpMat, emissiveOverride = flashAdd)
+    }
+
+    private fun drawEnemyShadowLeg(t: com.example.game.TacticalTarget, hipX: Float, hipY: Float, thighDeg: Float, kneeDeg: Float, foldSign: Float) {
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, hipX, hipY, 0f)
+        Matrix.rotateM(localMat, 0, thighDeg, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, t.legFold * 12f * foldSign, 0f, 0f, 1f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawShadowPart(env.enemyThighMesh, childMat)
+
+        Matrix.setIdentityM(kneeMat, 0)
+        Matrix.translateM(kneeMat, 0, 0f, -0.44f, 0f)
+        Matrix.rotateM(kneeMat, 0, kneeDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(localMat, 0, childMat, 0, kneeMat, 0)
+        drawShadowPart(env.enemyShinMesh, localMat)
+    }
+
+    private fun drawEnemyAgent(t: com.example.game.TacticalTarget) {
+        computeEnemyPose(t, poseOut)
+        val hipY = poseOut[0]
+        val torsoPitch = poseOut[1]
+        buildEnemyRootMatrix(t, modelMat)
+        buildEnemyTorsoMatrix(t, modelMat, hipY, torsoPitch, torsoMat)
+
+        val flashAdd = t.hitFlash * 1.1f
+        drawPbrPart(env.enemyTorsoMesh, torsoMat, vpMat, emissiveOverride = flashAdd)
+        drawPbrPart(env.enemyVestMesh, torsoMat, vpMat, emissiveOverride = flashAdd)
+
+        // Head counter-rotates against crouch hunch & sideways corner lean so eyes stay level on target!
+        val lean = t.leanRoll * (1f - t.armDrop)
         Matrix.setIdentityM(localMat, 0)
         Matrix.translateM(localMat, 0, 0f, 1.48f, 0f)
-        Matrix.rotateM(localMat, 0, t.headSnap, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, -torsoPitch * 0.70f + t.headSnap, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, -lean * 0.52f, 0f, 0f, 1f)
         Matrix.translateM(localMat, 0, 0f, -1.48f, 0f)
-        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
         drawPbrPart(env.enemyHeadMesh, childMat, vpMat, emissiveOverride = flashAdd)
         drawPbrPart(env.enemyCapMesh, childMat, vpMat, emissiveOverride = flashAdd)
 
-        // Walking stride legs (or folded limp knees on death)
-        val stride = if (t.alive) sin(t.walkCycle) * 26f else t.legFold * 28f
-        val strideR = if (t.alive) -sin(t.walkCycle) * 26f else -t.legFold * 18f
+        // Articulated Thigh + Knee/Shin + Boot joints (planted on y = 0!)
+        drawEnemyLeg(t, -0.105f, hipY, poseOut[2], poseOut[3], 1f, flashAdd)
+        drawEnemyLeg(t, 0.105f, hipY, poseOut[4], poseOut[5], -1f, flashAdd)
 
+        // Raised aiming arms + rifle attached to articulated torso frame (recoil kickback + counter-level aim!)
+        val armAimPitch = -t.aimWeight * 48f - torsoPitch * 0.65f + t.armDrop * 44f - t.recoilKick * 11f
         Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, 0f, 0.88f, 0f)
-        Matrix.rotateM(localMat, 0, stride, 1f, 0f, 0f)
-        Matrix.rotateM(localMat, 0, t.legFold * 14f, 0f, 0f, 1f)
-        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
-        drawPbrPart(env.enemyLegLMesh, childMat, vpMat, emissiveOverride = flashAdd)
-
-        Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, 0f, 0.88f, 0f)
-        Matrix.rotateM(localMat, 0, strideR, 1f, 0f, 0f)
-        Matrix.rotateM(localMat, 0, -t.legFold * 12f, 0f, 0f, 1f)
-        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
-        drawPbrPart(env.enemyLegRMesh, childMat, vpMat, emissiveOverride = flashAdd)
-
-        // Raised aiming arms (or limp splayed arms on collapse) + rifle
-        val armAimPitch = -t.aimWeight * 48f + t.armDrop * 44f
-        Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, -0.24f, 1.38f, 0.02f)
+        Matrix.translateM(localMat, 0, -0.24f, 1.38f, 0.02f - t.recoilKick * 0.03f)
         Matrix.rotateM(localMat, 0, armAimPitch, 1f, 0f, 0f)
         Matrix.rotateM(localMat, 0, t.armDrop * 34f, 0f, 0f, 1f)
-        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
         drawPbrPart(env.enemyArmLMesh, childMat, vpMat, emissiveOverride = flashAdd)
 
         Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, 0.24f, 1.38f, 0.02f)
+        Matrix.translateM(localMat, 0, 0.24f, 1.38f, 0.02f - t.recoilKick * 0.03f)
         Matrix.rotateM(localMat, 0, armAimPitch, 1f, 0f, 0f)
         Matrix.rotateM(localMat, 0, -t.armDrop * 38f, 0f, 0f, 1f)
-        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
         drawPbrPart(env.enemyArmRMesh, childMat, vpMat, emissiveOverride = flashAdd)
 
-        // Enemy rifle held across chest/aimed forward
+        // Enemy rifle held braced at shoulder with crisp firing kickback
         Matrix.setIdentityM(localMat, 0)
-        Matrix.translateM(localMat, 0, 0.14f, 1.24f + t.aimWeight * 0.08f, 0.16f)
-        Matrix.rotateM(localMat, 0, (1f - t.aimWeight) * 26f + t.armDrop * 35f, 1f, 0f, 0f)
+        Matrix.translateM(localMat, 0, 0.14f, 1.24f + t.aimWeight * 0.08f, 0.16f - t.recoilKick * 0.042f)
+        Matrix.rotateM(localMat, 0, (1f - t.aimWeight) * 26f - torsoPitch * 0.72f + t.armDrop * 35f - t.recoilKick * 9f, 1f, 0f, 0f)
         Matrix.rotateM(localMat, 0, t.armDrop * 45f, 0f, 1f, 0f)
-        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
         drawPbrPart(env.enemyRifleMesh, childMat, vpMat)
     }
 

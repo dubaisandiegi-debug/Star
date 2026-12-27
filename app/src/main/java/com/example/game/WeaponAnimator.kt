@@ -144,32 +144,32 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
     }
 
     fun addLookSway(dx: Float, dy: Float) {
-        spSwayX[1] = Math3D.clamp(spSwayX[1] - dx * 0.032f, -0.16f, 0.16f)
-        spSwayY[1] = Math3D.clamp(spSwayY[1] + dy * 0.024f, -0.12f, 0.12f)
+        spSwayX[1] = Math3D.clamp(spSwayX[1] - dx * 0.038f, -0.18f, 0.18f)
+        spSwayY[1] = Math3D.clamp(spSwayY[1] + dy * 0.028f, -0.14f, 0.14f)
     }
 
     fun triggerShotRecoil(weapon: WeaponType, suppressed: Boolean) {
-        val adsMul = if (adsBlend > 0.5f) 0.44f else 1.0f
+        val adsMul = if (adsBlend > 0.5f) 0.42f else 1.0f
         val supMul = if (suppressed) 0.80f else 1.0f
         when (weapon) {
             WeaponType.M4A1 -> {
                 m4DustOpen = true
-                spKickZ[1] += (if (adsBlend > 0.5f) 1.38f else 1.56f) * supMul
-                spKickP[1] += 108f * adsMul * supMul
+                spKickZ[1] += (if (adsBlend > 0.5f) 1.44f else 1.66f) * supMul
+                spKickP[1] += 116f * adsMul * supMul
                 val horiz = (Random.nextFloat() * 2f - 1f) * 0.85f * adsMul
-                spKickR[1] += -12f * adsMul * supMul + horiz * 42f
+                spKickR[1] += -10f * adsMul * supMul + horiz * 40f
                 spKickY[1] += horiz * 18f
                 boltCycle = 1f
                 triggerPull = 1f
-                recoilCamTargetP = (recoilCamTargetP + 1.52f * adsMul * supMul).coerceAtMost(11.5f)
-                recoilCamTargetY = Math3D.clamp(recoilCamTargetY + (Random.nextFloat() * 2f - 1f) * 0.42f * adsMul, -3.8f, 3.8f)
-                spCamImpP[1] += 25.0f * adsMul * supMul
+                recoilCamTargetP = (recoilCamTargetP + 1.56f * adsMul * supMul).coerceAtMost(11.5f)
+                recoilCamTargetY = Math3D.clamp(recoilCamTargetY + (Random.nextFloat() * 2f - 1f) * 0.40f * adsMul, -3.8f, 3.8f)
+                spCamImpP[1] += 26.0f * adsMul * supMul
                 spCamImpR[1] += horiz * 16f
-                spCamBack[1] += 0.96f * adsMul * supMul
+                spCamBack[1] += 1.02f * adsMul * supMul
                 spCrouchDip[1] -= 0.16f * adsMul * supMul
-                braceTension = (braceTension + 0.34f * supMul).coerceAtMost(1.0f)
-                shakeEnergy = (shakeEnergy + 0.72f * supMul).coerceAtMost(1.45f)
-                camFovOffset = (camFovOffset + 1.78f * supMul).coerceAtMost(4.6f)
+                braceTension = (braceTension + 0.36f * supMul).coerceAtMost(1.0f)
+                shakeEnergy = (shakeEnergy + 0.68f * supMul).coerceAtMost(1.40f)
+                camFovOffset = (camFovOffset + 1.72f * supMul).coerceAtMost(4.4f)
                 autoFireZoom = (autoFireZoom + 0.58f).coerceAtMost(2.2f)
             }
             WeaponType.USPS -> {
@@ -304,11 +304,11 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         val breatheY = (cos(idleTime * 1.42f) * 0.7f + sin(idleTime * 2.33f + 0.6f) * 0.3f) * 0.0030f * brScale
         val breatheR = sin(idleTime * 0.67f + 0.4f) * 0.42f * brScale
 
-        // Step mass-spring-damper recoil oscillators (weighty shoulder kick & bracing recovery!)
-        Math3D.springStep(spKickZ, 0f, 195f, 19.0f, dt)
-        Math3D.springStep(spKickP, 0f, 185f, 17.5f, dt)
-        Math3D.springStep(spKickY, 0f, 190f, 18.0f, dt)
-        Math3D.springStep(spKickR, 0f, 185f, 17.5f, dt)
+        // Step mass-spring-damper recoil oscillators (crisp shoulder kick & rapid sight return!)
+        Math3D.springStep(spKickZ, 0f, 212f, 20.5f, dt)
+        Math3D.springStep(spKickP, 0f, 198f, 18.5f, dt)
+        Math3D.springStep(spKickY, 0f, 198f, 18.5f, dt)
+        Math3D.springStep(spKickR, 0f, 195f, 18.2f, dt)
 
         // Asymmetric chest-shove & muscular bracing spring (fast push back, stiff stance fight back forward)
         bracePhase += dt * (11f + braceTension * 7f)
@@ -365,23 +365,24 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
                     bry = -18f + cos(idleTime * 0.32f) * 5.5f
                     brz = -12f
                 } else {
-                    // Tactical ready stance: slight inward cant (~11 deg at rest, deeper ~17 deg when moving quickly!)
+                    // Frontlines-style canted high-ready tactical stance: top tilted top-left (+rz), muzzle angled slightly left (+ry), clockwise snap to ADS!
                     val moveTuck = moveBlend * (1f - adsBlend)
-                    val crouchCant = crouchBlend * (1f - adsBlend) * 5.5f
-                    bx = Math3D.lerp(0.118f, 0.0f, adsBlend) + spStrafeX[0] - moveTuck * 0.012f
-                    by = Math3D.lerp(-0.114f, -0.080f, adsBlend) - moveTuck * 0.010f + spAdsArc[0] * 0.55f
-                    bz = Math3D.lerp(-0.308f, -0.188f, adsBlend) - moveTuck * 0.012f
-                    brx = moveTuck * -1.8f
-                    bry = moveTuck * 2.6f
-                    brz = Math3D.lerp(-11.5f, 0f, adsBlend) - moveTuck * 6.5f + crouchCant + bobRoll + spStrafeRoll[0] * 1.45f + spAdsArc[0] * 42f
+                    val crouchCant = crouchBlend * (1f - adsBlend) * 5.0f
+                    bx = Math3D.lerp(0.064f, 0.0f, adsBlend) + spStrafeX[0] - moveTuck * 0.010f
+                    by = Math3D.lerp(-0.092f, -0.080f, adsBlend) - moveTuck * 0.008f + spAdsArc[0] * 0.65f
+                    bz = Math3D.lerp(-0.268f, -0.186f, adsBlend) - moveTuck * 0.014f
+                    brx = -2.5f * (1f - adsBlend) - moveTuck * 2.0f
+                    bry = Math3D.lerp(13.0f, 0f, adsBlend) + moveTuck * 2.5f
+                    brz = Math3D.lerp(24.0f, 0f, adsBlend) + moveTuck * 4.5f + crouchCant + bobRoll + spStrafeRoll[0] * 1.45f - spAdsArc[0] * 38f
                 }
             }
             WeaponType.USPS -> {
                 val moveTuck = moveBlend * (1f - adsBlend)
-                bx = Math3D.lerp(0.114f, 0.0f, adsBlend) + spStrafeX[0] - moveTuck * 0.008f
-                by = Math3D.lerp(-0.100f, -0.044f, adsBlend) - moveTuck * 0.008f
-                bz = Math3D.lerp(-0.314f, -0.252f, adsBlend) - moveTuck * 0.010f
-                brz = Math3D.lerp(-12f, 0f, adsBlend) - moveTuck * 5.5f + bobRoll * 1.1f + spStrafeRoll[0] * 1.35f
+                bx = Math3D.lerp(0.086f, 0.0f, adsBlend) + spStrafeX[0] - moveTuck * 0.008f
+                by = Math3D.lerp(-0.088f, -0.044f, adsBlend) - moveTuck * 0.006f + spAdsArc[0] * 0.45f
+                bz = Math3D.lerp(-0.292f, -0.252f, adsBlend) - moveTuck * 0.010f
+                bry = Math3D.lerp(9.0f, 0f, adsBlend) + moveTuck * 1.8f
+                brz = Math3D.lerp(16.0f, 0f, adsBlend) + moveTuck * 3.5f + bobRoll * 1.1f + spStrafeRoll[0] * 1.35f - spAdsArc[0] * 26f
             }
             WeaponType.KARAMBIT -> {
                 bx = 0.185f + spStrafeX[0]
@@ -549,8 +550,8 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
         posX = bx + bobX + breatheX + sx * swayScale
         posY = by + bobY + breatheY + sy * swayScale + spCrouchDip[0] * 0.016f + spKickZ[0] * 0.022f + spKickP[0] * 0.00075f
         posZ = bz + bobZ + spKickZ[0] + braceLeanZ
-        rotX = brx + spKickP[0] + braceLeanP + sy * 58f * swayScale + breatheR * 0.35f
-        rotY = bry + spKickY[0] + sx * -72f * swayScale
+        rotX = brx + spKickP[0] + braceLeanP + sy * 64f * swayScale + breatheR * 0.35f
+        rotY = bry + spKickY[0] + sx * -88f * swayScale
         rotZ = brz + spKickR[0] + breatheR + sx * 360f * (1f - adsBlend * 0.55f)
     }
 
