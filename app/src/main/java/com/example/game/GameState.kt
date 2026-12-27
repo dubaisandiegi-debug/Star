@@ -63,6 +63,35 @@ enum class FireMode(val label: String) {
     SEMI("SEMI")
 }
 
+data class RemoteOperator(
+    val uid: String,
+    val callsign: String,
+    var x: Float = 0f,
+    var y: Float = 1.65f,
+    var z: Float = 13.5f,
+    var targetX: Float = 0f,
+    var targetY: Float = 1.65f,
+    var targetZ: Float = 13.5f,
+    var yaw: Float = 0f,
+    var targetYaw: Float = 0f,
+    var pitch: Float = 0f,
+    var crouch: Float = 0f,
+    var targetCrouch: Float = 0f,
+    var leanRoll: Float = 0f,
+    var weapon: String = "M4A1",
+    var hp: Int = 100,
+    var alive: Boolean = true,
+    var kills: Int = 0,
+    var deaths: Int = 0,
+    var shotSeq: Int = 0,
+    var walkCycle: Float = 0f,
+    var moveSpeedRatio: Float = 0f,
+    var muzzleFlash: Float = 0f,
+    var recoilKick: Float = 0f,
+    var hitFlash: Float = 0f,
+    var phaseOffset: Float = 0f
+)
+
 data class HudSnapshot(
     val phase: GamePhase = GamePhase.TITLE,
     val weapon: WeaponType = WeaponType.M4A1,
@@ -97,7 +126,12 @@ data class HudSnapshot(
     val shotsHit: Int = 0,
     val fps: Int = 60,
     val isMuted: Boolean = false,
-    val sensitivity: Float = 1.0f
+    val sensitivity: Float = 1.0f,
+    val isOnlineMatch: Boolean = false,
+    val onlineRoomCode: String = "",
+    val onlineMode: String = "PVP",
+    val onlinePlayerCount: Int = 0,
+    val respawnTimer: Float = 0f
 ) {
     val accuracyPercent: Int
         get() = if (shotsFired <= 0) 100 else ((shotsHit * 100) / shotsFired).coerceIn(0, 100)

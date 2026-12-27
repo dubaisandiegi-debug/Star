@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.game.audio.SoundEngine
 import com.example.game.math.AABB
 import com.example.game.math.Math3D
+import com.example.online.RoomPlayer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -168,6 +169,21 @@ class GameEngine(context: Context) {
     var killFeedAlpha = 0f
     var titleOrbitTime = 0f
 
+    // Online Multiplayer state
+    @Volatile var isOnlineMatch = false
+    @Volatile var onlineRoomCode = ""
+    @Volatile var onlineMode = "PVP"
+    @Volatile var onlinePlayerCount = 0
+    @Volatile var onlineHpProtectedTimer = 0f
+    @Volatile var onlineKills = 0
+    @Volatile var onlineDeaths = 0
+    @Volatile var localShotSeq = 0
+    @Volatile var onlineRespawnTimer = 0f
+    private var onlineSpawnSeed = 0
+    @Volatile var remoteOperators: List<RemoteOperator> = emptyList()
+    private val remoteMap = LinkedHashMap<String, RemoteOperator>()
+    var onRemoteHit: ((targetUid: String, damage: Int, crit: Boolean) -> Unit)? = null
+
     private var worldColliders: List<AABB> = emptyList()
 
     // Armed tactical hostiles & explosive canisters
@@ -293,7 +309,199 @@ class GameEngine(context: Context) {
         }
     }
 
+    private val onlineSpawns = arrayOf(
+        floatArrayOf(0f, 13.5f, 0f),
+        floatArrayOf(0f, -41.5f, 180f),
+        floatArrayOf(-18.5f, -15.0f, 90f),
+        floatArrayOf(18.5f, -15.0f, -90f),
+        floatArrayOf(-12.5f, 10.5f, 25f),
+        floatArrayOf(12.5f, -38.5f, 155f)
+    )
+
+    private fun applySpawnIndex(idx: Int) {
+        val sp = onlineSpawns[((idx % onlineSpawns.size) + onlineSpawns.size) % onlineSpawns.size]
+        playerX = sp[0]; playerZ = sp[1]; playerY = 1.65f
+        yaw = sp[2]; pitch = 0f
+        moveVelX = 0f; moveVelZ = 0f
+    }
+
+    fun startOnlineMatch(roomCode: String, mode: String, spawnIndex: Int) {
+        isOnlineMatch = true
+        onlineRoomCode = roomCode
+        onlineMode = if (mode == "COOP") "COOP" else "PVP"
+        onlinePlayerCount = 1
+        onlineKills = 0
+        onlineDeaths = 0
+        onlineRespawnTimer = 0f
+        onlineHpProtectedTimer = 1.5f
+        onlineSpawnSeed = spawnIndex
+
+        phase = GamePhase.PLAYING
+        applySpawnIndex(spawnIndex)
+        playerHp = 100f; damageFlash = 0f; timeSinceHit = 5f
+        score = 0; wave = 1; waveClearTimer = 0f; waveTransitionPending = false
+        streak = 0; streakTimer = 0f
+        totalKills = 0; totalHeadshots = 0; shotsFired = 0; shotsHit = 0
+        focusEnergy = 1f; isFocusActive = false
+        wantsAds = false; isCrouching = false; isFiringHeld = false
+        ammoMag[WeaponType.M4A1] = WeaponType.M4A1.magSize
+        ammoMag[WeaponType.USPS] = WeaponType.USPS.magSize
+        ammoReserve[WeaponType.M4A1] = WeaponType.M4A1.reserveStart
+        ammoReserve[WeaponType.USPS] = WeaponType.USPS.reserveStart
+        currentWeapon = WeaponType.M4A1
+        animator.resetForWeapon(WeaponType.M4A1)
+        animator.syncEmptyState(WeaponType.M4A1, WeaponType.M4A1.magSize)
+        if (onlineMode == "COOP") {
+            setupHouseEnemies(1)
+        } else {
+            targets.clear()
+        }
+        decals.forEach { it.active = false }
+        tracers.forEach { it.active = false }
+        emitHud()
+    }
+
+    fun leaveOnlineMatch() {
+        isOnlineMatch = false
+        onlineRoomCode = ""
+        onlinePlayerCount = 0
+        onlineRespawnTimer = 0f
+        onRemoteHit = null
+        synchronized(remoteMap) {
+            remoteMap.clear()
+            remoteOperators = emptyList()
+        }
+        phase = GamePhase.TITLE
+        isFiringHeld = false
+        setupHouseEnemies(1)
+        emitHud()
+    }
+
+    fun updateRemoteOperators(players: List<RoomPlayer>, selfUid: String, memberUids: List<String>) {
+        onlinePlayerCount = maxOf(players.size, memberUids.size)
+        synchronized(remoteMap) {
+            val activeUids = HashSet<String>()
+            for (p in players) {
+                if (p.playerUid == selfUid || p.playerUid.isBlank()) continue
+                activeUids.add(p.playerUid)
+                val existing = remoteMap[p.playerUid]
+                if (existing == null) {
+                    val created = RemoteOperator(
+                        uid = p.playerUid,
+                        callsign = p.callsign.ifBlank { "OP" },
+                        x = p.x.toFloat(),
+                        y = p.y.toFloat(),
+                        z = p.z.toFloat(),
+                        targetX = p.x.toFloat(),
+                        targetY = p.y.toFloat(),
+                        targetZ = p.z.toFloat(),
+                        yaw = p.yaw.toFloat(),
+                        targetYaw = p.yaw.toFloat(),
+                        pitch = p.pitch.toFloat(),
+                        crouch = p.crouch.toFloat(),
+                        targetCrouch = p.crouch.toFloat(),
+                        leanRoll = p.leanRoll.toFloat(),
+                        weapon = p.weapon,
+                        hp = p.hp,
+                        alive = p.alive,
+                        kills = p.kills,
+                        deaths = p.deaths,
+                        shotSeq = p.shotSeq
+                    )
+                    remoteMap[p.playerUid] = created
+                } else {
+                    val nx = p.x.toFloat(); val ny = p.y.toFloat(); val nz = p.z.toFloat()
+                    val jumpDist = abs(nx - existing.targetX) + abs(nz - existing.targetZ)
+                    if (jumpDist > 8f || (!existing.alive && p.alive)) {
+                        existing.x = nx; existing.y = ny; existing.z = nz
+                        existing.yaw = p.yaw.toFloat()
+                    }
+                    existing.targetX = nx; existing.targetY = ny; existing.targetZ = nz
+                    existing.targetYaw = p.yaw.toFloat()
+                    existing.pitch = p.pitch.toFloat()
+                    existing.targetCrouch = p.crouch.toFloat()
+                    existing.leanRoll = p.leanRoll.toFloat()
+                    existing.weapon = p.weapon
+                    existing.hp = p.hp
+                    existing.alive = p.alive
+                    existing.kills = p.kills
+                    existing.deaths = p.deaths
+                    if (p.shotSeq > existing.shotSeq) {
+                        existing.shotSeq = p.shotSeq
+                        existing.muzzleFlash = 0.065f
+                        existing.recoilKick = 1.0f
+                        spawnRemoteTracer(existing)
+                    }
+                }
+            }
+            val it = remoteMap.keys.iterator()
+            while (it.hasNext()) {
+                if (!activeUids.contains(it.next())) it.remove()
+            }
+            remoteOperators = remoteMap.values.toList()
+        }
+    }
+
+    private fun spawnRemoteTracer(r: RemoteOperator) {
+        if (!r.alive || r.weapon == "KARAMBIT") return
+        val modelYaw = 180f - r.yaw
+        val yawRad = modelYaw * Math3D.DEG_TO_RAD
+        val fx = sin(yawRad)
+        val fz = cos(yawRad)
+        val pitchRad = r.pitch * Math3D.DEG_TO_RAD
+        val cp = cos(pitchRad)
+        val dx = fx * cp
+        val dy = sin(pitchRad)
+        val dz = fz * cp
+        val ox = r.x + fx * 0.70f
+        val oy = 1.32f - r.crouch * 0.34f
+        val oz = r.z + fz * 0.70f
+        spawnTracer(ox, oy, oz, ox + dx * 28f, oy + dy * 28f, oz + dz * 28f, isEnemy = true)
+    }
+
+    fun registerOnlineKill(targetCallsign: String, crit: Boolean) {
+        onlineKills++
+        totalKills++
+        if (crit) totalHeadshots++
+        streak++
+        streakTimer = 5f
+        val pts = if (crit) 250 else 100
+        score += pts
+        killFeedText = if (crit) "HEADSHOT ${targetCallsign.uppercase()} +$pts" else "ELIMINATED ${targetCallsign.uppercase()} +$pts"
+        killFeedAlpha = 2.0f
+        emitHud()
+    }
+
+    fun syncSelfHealthFromServer(serverHp: Int, serverAlive: Boolean) {
+        if (!isOnlineMatch || onlineRespawnTimer > 0f || onlineHpProtectedTimer > 0f) return
+        if (!serverAlive || serverHp <= 0) {
+            playerHp = 0f
+            damageFlash = 1f
+            onlineDeaths++
+            onlineRespawnTimer = 2.2f
+            isFiringHeld = false
+            killFeedText = "ELIMINATED • RESPAWNING"
+            killFeedAlpha = 2.2f
+            emitHud()
+        } else if (serverHp < playerHp.toInt()) {
+            playerHp = serverHp.toFloat()
+            damageFlash = 0.85f
+            timeSinceHit = 0f
+            animator.addLookSway((Random.nextFloat() * 2f - 1f) * 3.5f, -4.5f)
+            emitHud()
+        }
+    }
+
     fun startGame() {
+        isOnlineMatch = false
+        onlineRoomCode = ""
+        onlinePlayerCount = 0
+        onlineRespawnTimer = 0f
+        onRemoteHit = null
+        synchronized(remoteMap) {
+            remoteMap.clear()
+            remoteOperators = emptyList()
+        }
         phase = GamePhase.PLAYING
         playerX = 0f; playerZ = 13.5f; playerY = 1.65f
         yaw = 0f; pitch = 0f
@@ -482,27 +690,55 @@ class GameEngine(context: Context) {
             return
         }
 
-        // Agent Focus
-        if (isFocusActive) {
+        // Online spawn protection & respawn countdown
+        if (isOnlineMatch) {
+            if (onlineHpProtectedTimer > 0f) {
+                onlineHpProtectedTimer = (onlineHpProtectedTimer - dt).coerceAtLeast(0f)
+            }
+            if (onlineRespawnTimer > 0f) {
+                onlineRespawnTimer = (onlineRespawnTimer - dt).coerceAtLeast(0f)
+                damageFlash = Math3D.expDecay(damageFlash, 0.45f, 4f, dt)
+                if (onlineRespawnTimer <= 0f) {
+                    onlineSpawnSeed++
+                    applySpawnIndex(onlineSpawnSeed)
+                    playerHp = 100f
+                    onlineHpProtectedTimer = 1.6f
+                    ammoMag[WeaponType.M4A1] = WeaponType.M4A1.magSize
+                    ammoMag[WeaponType.USPS] = WeaponType.USPS.magSize
+                    animator.syncEmptyState(currentWeapon, ammoMag[currentWeapon] ?: 0)
+                    killFeedText = "REDEPLOYED"
+                    killFeedAlpha = 1.4f
+                }
+            }
+        }
+
+        // Agent Focus (disabled when dead in online respawn wait)
+        if (isFocusActive && !isOnlineMatch) {
             focusEnergy = (focusEnergy - dt * 0.24f).coerceAtLeast(0f)
             if (focusEnergy <= 0.01f) isFocusActive = false
         } else {
             focusEnergy = (focusEnergy + dt * 0.14f).coerceAtMost(1f)
+            if (isOnlineMatch) isFocusActive = false
         }
-        val timeScale = if (isFocusActive) 0.36f else 1.0f
-        soundEngine.slowMoFactor = if (isFocusActive) 0.58f else 1.0f
+        val timeScale = if (isFocusActive && !isOnlineMatch) 0.36f else 1.0f
+        soundEngine.slowMoFactor = if (isFocusActive && !isOnlineMatch) 0.58f else 1.0f
         val simDt = dt * timeScale
 
-        // Out-of-combat health regeneration & damage flash decay
+        // Out-of-combat health regeneration & damage flash decay (solo/coop)
         timeSinceHit += dt
-        damageFlash = (damageFlash - dt * 1.9f).coerceAtLeast(0f)
-        if (timeSinceHit > 3.6f && playerHp < 100f) {
+        if (onlineRespawnTimer <= 0f) {
+            damageFlash = (damageFlash - dt * 1.9f).coerceAtLeast(0f)
+        }
+        if (!isOnlineMatch && timeSinceHit > 3.6f && playerHp < 100f) {
             playerHp = (playerHp + dt * 10f).coerceAtMost(100f)
         }
 
         // Grounded movement with collision
+        val isDownedOnline = isOnlineMatch && onlineRespawnTimer > 0f
         val moveDt = dt * (if (isFocusActive) 0.65f else 1.0f)
-        val moveLen = sqrt(moveInputX * moveInputX + moveInputY * moveInputY)
+        val effInX = if (isDownedOnline) 0f else moveInputX
+        val effInY = if (isDownedOnline) 0f else moveInputY
+        val moveLen = sqrt(effInX * effInX + effInY * effInY)
         val speed = if (isCrouching) 3.1f else if (wantsAds) 3.4f else 5.8f
         var targetVelX = 0f
         var targetVelZ = 0f
@@ -510,8 +746,8 @@ class GameEngine(context: Context) {
             Math3D.forwardFromYawPitch(yaw, 0f, tmpFwd)
             Math3D.rightFromYaw(yaw, tmpRight)
             val normLen = if (moveLen > 1f) moveLen else 1f
-            val ix = moveInputX / normLen
-            val iy = moveInputY / normLen
+            val ix = effInX / normLen
+            val iy = effInY / normLen
             targetVelX = (tmpRight[0] * ix + tmpFwd[0] * iy) * speed
             targetVelZ = (tmpRight[2] * ix + tmpFwd[2] * iy) * speed
         }
@@ -519,7 +755,7 @@ class GameEngine(context: Context) {
         moveVelX = Math3D.expDecay(moveVelX, targetVelX, accelRate, moveDt)
         moveVelZ = Math3D.expDecay(moveVelZ, targetVelZ, accelRate, moveDt)
         val velSpeed = sqrt(moveVelX * moveVelX + moveVelZ * moveVelZ)
-        if (velSpeed > 0.01f) {
+        if (velSpeed > 0.01f && !isDownedOnline) {
             moveWithCollision(moveVelX * moveDt, moveVelZ * moveDt)
         }
 
@@ -531,15 +767,15 @@ class GameEngine(context: Context) {
             dt = dt * (if (isFocusActive) 0.62f else 1.0f),
             weapon = currentWeapon,
             moveSpeed = animMoveSpeed,
-            strafeInput = moveInputX,
-            forwardInput = moveInputY,
-            wantsAds = wantsAds,
+            strafeInput = effInX,
+            forwardInput = effInY,
+            wantsAds = wantsAds && !isDownedOnline,
             isCrouching = isCrouching,
             isTitleScreen = false
         )
 
         fireCooldown = (fireCooldown - dt * (if (isFocusActive) 0.52f else 1.0f)).coerceAtLeast(0f)
-        val canFire = !animator.isReloading && !animator.isSwitching && !animator.isTogglingSupp && fireCooldown <= 0f
+        val canFire = !isDownedOnline && !animator.isReloading && !animator.isSwitching && !animator.isTogglingSupp && fireCooldown <= 0f
 
         if (currentWeapon == WeaponType.M4A1) {
             val wantsShot = when (fireMode) {
@@ -570,13 +806,36 @@ class GameEngine(context: Context) {
             if (streakTimer <= 0f) streak = 0
         }
 
-        updateWorldEntities(simDt, canEnemiesShoot = true)
+        val allowAi = !isOnlineMatch || onlineMode == "COOP"
+        updateWorldEntities(simDt, canEnemiesShoot = allowAi)
+        updateRemoteOperatorsMotion(dt)
         updatePools(simDt)
 
         hudEmitTimer += dt
         if (hudEmitTimer >= 0.05f) {
             hudEmitTimer = 0f
             emitHud()
+        }
+    }
+
+    private fun updateRemoteOperatorsMotion(dt: Float) {
+        val list = remoteOperators
+        for (r in list) {
+            val prevX = r.x; val prevZ = r.z
+            r.x = Math3D.expDecay(r.x, r.targetX, 14f, dt)
+            r.z = Math3D.expDecay(r.z, r.targetZ, 14f, dt)
+            r.y = Math3D.expDecay(r.y, r.targetY, 14f, dt)
+            r.yaw = lerpAngleDeg(r.yaw, r.targetYaw, (15f * dt).coerceIn(0f, 1f))
+            r.crouch = Math3D.expDecay(r.crouch, r.targetCrouch, 10f, dt)
+            val dx = r.x - prevX; val dz = r.z - prevZ
+            val step = sqrt(dx * dx + dz * dz)
+            val spd = (step / dt).coerceIn(0f, 7f)
+            r.moveSpeedRatio = Math3D.expDecay(r.moveSpeedRatio, (spd / 5.5f).coerceIn(0f, 1.15f), 9f, dt)
+            r.walkCycle += step * 6.5f
+            r.phaseOffset += dt * 1.9f
+            r.muzzleFlash = (r.muzzleFlash - dt).coerceAtLeast(0f)
+            r.recoilKick = Math3D.expDecay(r.recoilKick, 0f, 14f, dt)
+            r.hitFlash = (r.hitFlash - dt * 5f).coerceAtLeast(0f)
         }
     }
 
@@ -624,6 +883,7 @@ class GameEngine(context: Context) {
         ammoMag[w] = newMag
         animator.syncEmptyState(w, newMag)
         shotsFired++
+        localShotSeq++
         fireCooldown = w.fireInterval
         val suppressed = (w == WeaponType.M4A1 && animator.m4Suppressed) || w == WeaponType.USPS
 
@@ -663,6 +923,22 @@ class GameEngine(context: Context) {
 
     private fun performMeleeSlash() {
         Math3D.forwardFromYawPitch(yaw, pitch, tmpFwd)
+        if (isOnlineMatch && onlineMode == "PVP") {
+            val remotes = remoteOperators
+            for (r in remotes) {
+                if (!r.alive) continue
+                val dx = r.x - playerX
+                val dz = r.z - playerZ
+                val dist = sqrt(dx * dx + dz * dz)
+                if (dist < 3.4f) {
+                    val dot = (dx * tmpFwd[0] + dz * tmpFwd[2]) / dist.coerceAtLeast(0.01f)
+                    if (dot > 0.45f) {
+                        applyRemotePvpHit(r, dmg = 100, crit = true, r.x, 1.30f, r.z, tmpFwd[0], tmpFwd[2])
+                        return
+                    }
+                }
+            }
+        }
         for (t in targets) {
             if (!t.alive) continue
             val dx = t.x - playerX
@@ -680,8 +956,9 @@ class GameEngine(context: Context) {
 
     private fun performBulletRaycast(ox: Float, oy: Float, oz: Float, dx: Float, dy: Float, dz: Float, weapon: WeaponType) {
         var bestDist = 105f
-        var hitKind = 0 // 0 none, 1 wall, 2 enemy body, 3 enemy head, 5 drum
+        var hitKind = 0 // 0 none, 1 wall, 2 enemy body, 3 enemy head, 5 drum, 6 remote body, 7 remote head
         var hitTarget: TacticalTarget? = null
+        var hitRemote: RemoteOperator? = null
         var hitDrum: HazardDrum? = null
         var hitNx = 0f; var hitNy = 1f; var hitNz = 0f
 
@@ -725,6 +1002,26 @@ class GameEngine(context: Context) {
             val bd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, tmpTargetBox, bestDist, tmpNorm)
             if (bd in 0f..bestDist) {
                 bestDist = bd; hitKind = 2; hitTarget = t; hitNx = tmpNorm[0]; hitNy = tmpNorm[1]; hitNz = tmpNorm[2]
+            }
+        }
+
+        // Live Online PvP Operator hitboxes
+        if (isOnlineMatch && onlineMode == "PVP") {
+            val remotes = remoteOperators
+            for (r in remotes) {
+                if (!r.alive) continue
+                val crouchDrop = r.crouch * 0.34f
+                val headY = 1.60f - crouchDrop
+                val hd = Math3D.intersectRaySphere(ox, oy, oz, dx, dy, dz, r.x, headY, r.z, 0.21f, bestDist)
+                if (hd in 0f..bestDist) {
+                    bestDist = hd; hitKind = 7; hitRemote = r; hitNx = -dx; hitNy = 0f; hitNz = -dz
+                }
+                tmpTargetBox.minX = r.x - 0.32f; tmpTargetBox.minY = 0.06f; tmpTargetBox.minZ = r.z - 0.30f
+                tmpTargetBox.maxX = r.x + 0.32f; tmpTargetBox.maxY = 1.48f - crouchDrop; tmpTargetBox.maxZ = r.z + 0.30f
+                val bd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, tmpTargetBox, bestDist, tmpNorm)
+                if (bd in 0f..bestDist) {
+                    bestDist = bd; hitKind = 6; hitRemote = r; hitNx = tmpNorm[0]; hitNy = tmpNorm[1]; hitNz = tmpNorm[2]
+                }
             }
         }
 
@@ -788,7 +1085,36 @@ class GameEngine(context: Context) {
                 shotsHit++
                 hitDrum?.let { detonateDrum(it) }
             }
+            6 -> {
+                shotsHit++
+                hitRemote?.let { applyRemotePvpHit(it, dmg = 45, crit = false, hx, hy, hz, dx, dz) }
+            }
+            7 -> {
+                shotsHit++
+                hitRemote?.let { applyRemotePvpHit(it, dmg = 100, crit = true, hx, hy, hz, dx, dz) }
+            }
         }
+    }
+
+    private fun applyRemotePvpHit(
+        r: RemoteOperator,
+        dmg: Int,
+        crit: Boolean,
+        hx: Float,
+        hy: Float,
+        hz: Float,
+        bulletDx: Float,
+        bulletDz: Float
+    ) {
+        r.hitFlash = 1f
+        hitMarkerAlpha = 1f
+        hitMarkerCrit = crit
+        if (crit) animator.triggerHeadshotZoom()
+        soundEngine.playHit(crit)
+        spawnSparks(hx, hy, hz, -bulletDx * 0.5f, 0.25f, -bulletDz * 0.5f, if (crit) 16 else 10, 0.90f, 0.14f, 0.14f)
+        spawnSmoke(hx, hy, hz, big = false)
+        onRemoteHit?.invoke(r.uid, dmg, crit)
+        emitHud()
     }
 
     private fun applyTargetHit(
@@ -1124,14 +1450,20 @@ class GameEngine(context: Context) {
         val pSpeed = sqrt(moveVelX * moveVelX + moveVelZ * moveVelZ)
         if (pSpeed > 1.2f) hitChance *= 0.62f
         if (isCrouching) hitChance *= 0.68f
-        if (Random.nextFloat() < hitChance) {
+        if (Random.nextFloat() < hitChance && (!isOnlineMatch || onlineHpProtectedTimer <= 0f)) {
             playerHp = 0f
             damageFlash = 1.0f
             timeSinceHit = 0f
             animator.addLookSway((Random.nextFloat() * 2f - 1f) * 5.0f, -7.5f)
-            phase = GamePhase.GAME_OVER
             isFiringHeld = false
-            killFeedText = "KIA"
+            if (isOnlineMatch) {
+                onlineDeaths++
+                onlineRespawnTimer = 2.2f
+                killFeedText = "DOWNED • RESPAWNING"
+            } else {
+                phase = GamePhase.GAME_OVER
+                killFeedText = "KIA"
+            }
             killFeedAlpha = 2.0f
             emitHud()
         }
@@ -1272,7 +1604,12 @@ class GameEngine(context: Context) {
             shotsHit = shotsHit,
             fps = currentFps,
             isMuted = soundEngine.isMuted,
-            sensitivity = sensitivity
+            sensitivity = sensitivity,
+            isOnlineMatch = isOnlineMatch,
+            onlineRoomCode = onlineRoomCode,
+            onlineMode = onlineMode,
+            onlinePlayerCount = onlinePlayerCount,
+            respawnTimer = onlineRespawnTimer
         )
     }
 

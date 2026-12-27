@@ -5,6 +5,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import com.example.game.GameEngine
 import com.example.game.GamePhase
+import com.example.game.RemoteOperator
 import com.example.game.WeaponAnimator
 import com.example.game.WeaponType
 import com.example.game.math.Math3D
@@ -274,6 +275,17 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
                 drawEnemyShadowLeg(t, -0.105f, poseOut[0], poseOut[2], poseOut[3], 1f)
                 drawEnemyShadowLeg(t, 0.105f, poseOut[0], poseOut[4], poseOut[5], -1f)
             }
+            val remotes = engine.remoteOperators
+            for (r in remotes) {
+                if (!r.alive) continue
+                computeRemotePose(r, poseOut)
+                buildRemoteRootMatrix(r, modelMat)
+                buildRemoteTorsoMatrix(r, modelMat, poseOut[0], poseOut[1], torsoMat)
+                drawShadowPart(env.enemyTorsoMesh, torsoMat)
+                drawShadowPart(env.enemyHeadMesh, torsoMat)
+                drawRemoteShadowLeg(-0.105f, poseOut[0], poseOut[2], poseOut[3])
+                drawRemoteShadowLeg(0.105f, poseOut[0], poseOut[4], poseOut[5])
+            }
             for (dr in engine.drums) {
                 if (!dr.alive) continue
                 Matrix.setIdentityM(modelMat, 0)
@@ -318,6 +330,10 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         // Articulated Human Combatants (walking stride, rifle aim, & 1-shot ragdoll collapse!)
         for (t in engine.targets) {
             drawEnemyAgent(t)
+        }
+        val remotes = engine.remoteOperators
+        for (r in remotes) {
+            if (r.alive) drawRemoteAgent(r)
         }
 
         // Explosive Hazard Canisters
@@ -387,6 +403,28 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             Matrix.scaleM(modelMat, 0, 0.42f, 0.42f, 1f)
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
             drawUnlit(env.quadMesh, mvpMat, textures.flashStar, 1f, 0.78f, 0.32f, 0.95f)
+        }
+        val remotesFlash = engine.remoteOperators
+        for (r in remotesFlash) {
+            if (!r.alive || r.muzzleFlash <= 0f) continue
+            val modelYaw = 180f - r.yaw
+            val yawRad = modelYaw * Math3D.DEG_TO_RAD
+            val fx = sin(yawRad)
+            val fz = cos(yawRad)
+            val rx = cos(yawRad)
+            val rz = -sin(yawRad)
+            val leanOff = -r.leanRoll * 0.011f
+            Matrix.setIdentityM(modelMat, 0)
+            Matrix.translateM(
+                modelMat, 0,
+                r.x + fx * 0.72f + rx * leanOff,
+                1.30f - r.crouch * 0.34f,
+                r.z + fz * 0.72f + rz * leanOff
+            )
+            Matrix.rotateM(modelMat, 0, -engine.yaw, 0f, 1f, 0f)
+            Matrix.scaleM(modelMat, 0, 0.40f, 0.40f, 1f)
+            Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
+            drawUnlit(env.quadMesh, mvpMat, textures.flashStar, 0.48f, 0.86f, 1.0f, 0.95f)
         }
 
         for (tr in engine.tracers) {
@@ -765,6 +803,114 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         Matrix.rotateM(localMat, 0, -lowReady * 18f + t.armDrop * 45f, 0f, 1f, 0f)
         Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
         drawPbrPart(env.enemyRifleMesh, childMat, vpMat)
+    }
+
+    private fun computeRemotePose(r: RemoteOperator, out: FloatArray) {
+        val crouchFlex = r.crouch * 52f
+        val walkScale = (r.moveSpeedRatio * (1f - r.crouch * 0.35f)).coerceIn(0f, 1.15f)
+        val sRad = r.walkCycle
+        val stanceSplit = (1f - walkScale.coerceIn(0f, 1f)) * (7f + r.crouch * 4f)
+        val swingL = sin(sRad) * (24f - r.crouch * 8f) * walkScale + stanceSplit
+        val swingR = -sin(sRad) * (24f - r.crouch * 8f) * walkScale - stanceSplit
+        val thighL = -crouchFlex - 5f + swingL
+        val thighR = -crouchFlex - 5f + swingR
+        val kneeL = crouchFlex * 1.82f + 10f + maxOf(0f, -cos(sRad)) * 28f * walkScale
+        val kneeR = crouchFlex * 1.82f + 10f + maxOf(0f, cos(sRad)) * 28f * walkScale
+        val hL = cos(thighL * Math3D.DEG_TO_RAD) + cos((thighL + kneeL) * Math3D.DEG_TO_RAD)
+        val hR = cos(thighR * Math3D.DEG_TO_RAD) + cos((thighR + kneeR) * Math3D.DEG_TO_RAD)
+        val breath = sin(r.phaseOffset) * 1.2f
+        val hipY = (0.44f * maxOf(hL, hR)).coerceIn(0.42f, 0.87f)
+        val torsoPitch = 5f + r.crouch * 11f - r.recoilKick * 5f + breath * 0.6f
+        out[0] = hipY; out[1] = torsoPitch; out[2] = thighL; out[3] = kneeL; out[4] = thighR; out[5] = kneeR
+    }
+
+    private fun buildRemoteRootMatrix(r: RemoteOperator, out: FloatArray) {
+        Matrix.setIdentityM(out, 0)
+        Matrix.translateM(out, 0, r.x, 0f, r.z)
+        Matrix.rotateM(out, 0, 180f - r.yaw, 0f, 1f, 0f)
+    }
+
+    private fun buildRemoteTorsoMatrix(r: RemoteOperator, root: FloatArray, hipY: Float, torsoPitch: Float, out: FloatArray) {
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0f, hipY, 0f)
+        Matrix.rotateM(localMat, 0, r.leanRoll, 0f, 0f, 1f)
+        Matrix.rotateM(localMat, 0, torsoPitch, 1f, 0f, 0f)
+        Matrix.translateM(localMat, 0, 0f, -0.88f, 0f)
+        Matrix.multiplyMM(out, 0, root, 0, localMat, 0)
+    }
+
+    private fun drawRemoteLeg(hipX: Float, hipY: Float, thighDeg: Float, kneeDeg: Float, flashAdd: Float) {
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, hipX, hipY, 0f)
+        Matrix.rotateM(localMat, 0, thighDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawPbrPart(env.enemyThighMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        Matrix.setIdentityM(kneeMat, 0)
+        Matrix.translateM(kneeMat, 0, 0f, -0.44f, 0f)
+        Matrix.rotateM(kneeMat, 0, kneeDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(localMat, 0, childMat, 0, kneeMat, 0)
+        drawPbrPart(env.enemyShinMesh, localMat, vpMat, emissiveOverride = flashAdd)
+    }
+
+    private fun drawRemoteShadowLeg(hipX: Float, hipY: Float, thighDeg: Float, kneeDeg: Float) {
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, hipX, hipY, 0f)
+        Matrix.rotateM(localMat, 0, thighDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(childMat, 0, modelMat, 0, localMat, 0)
+        drawShadowPart(env.enemyThighMesh, childMat)
+
+        Matrix.setIdentityM(kneeMat, 0)
+        Matrix.translateM(kneeMat, 0, 0f, -0.44f, 0f)
+        Matrix.rotateM(kneeMat, 0, kneeDeg, 1f, 0f, 0f)
+        Matrix.multiplyMM(localMat, 0, childMat, 0, kneeMat, 0)
+        drawShadowPart(env.enemyShinMesh, localMat)
+    }
+
+    private fun drawRemoteAgent(r: RemoteOperator) {
+        computeRemotePose(r, poseOut)
+        val hipY = poseOut[0]
+        val torsoPitch = poseOut[1]
+        buildRemoteRootMatrix(r, modelMat)
+        buildRemoteTorsoMatrix(r, modelMat, hipY, torsoPitch, torsoMat)
+
+        val flashAdd = r.hitFlash * 1.1f
+        drawPbrPart(env.enemyTorsoMesh, torsoMat, vpMat, emissiveOverride = flashAdd)
+        drawPbrPart(env.remoteVestMesh, torsoMat, vpMat, emissiveOverride = flashAdd)
+
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0f, 1.48f, 0f)
+        Matrix.rotateM(localMat, 0, -torsoPitch * 0.72f - r.pitch * 0.45f, 1f, 0f, 0f)
+        Matrix.rotateM(localMat, 0, -r.leanRoll * 0.56f, 0f, 0f, 1f)
+        Matrix.translateM(localMat, 0, 0f, -1.48f, 0f)
+        Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
+        drawPbrPart(env.enemyHeadMesh, childMat, vpMat, emissiveOverride = flashAdd)
+        drawPbrPart(env.remoteCapMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        drawRemoteLeg(-0.105f, hipY, poseOut[2], poseOut[3], flashAdd)
+        drawRemoteLeg(0.105f, hipY, poseOut[4], poseOut[5], flashAdd)
+
+        val breathArm = sin(r.phaseOffset) * 1.2f
+        val armAimPitch = -50f - torsoPitch * 0.75f - r.pitch * 0.65f - r.recoilKick * 8f + breathArm
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, -0.24f, 1.38f, 0.02f - r.recoilKick * 0.028f)
+        Matrix.rotateM(localMat, 0, armAimPitch, 1f, 0f, 0f)
+        Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
+        drawPbrPart(env.enemyArmLMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        Matrix.setIdentityM(localMat, 0)
+        Matrix.translateM(localMat, 0, 0.24f, 1.38f, 0.02f - r.recoilKick * 0.028f)
+        Matrix.rotateM(localMat, 0, armAimPitch, 1f, 0f, 0f)
+        Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
+        drawPbrPart(env.enemyArmRMesh, childMat, vpMat, emissiveOverride = flashAdd)
+
+        if (r.weapon != "KARAMBIT") {
+            Matrix.setIdentityM(localMat, 0)
+            Matrix.translateM(localMat, 0, 0.14f, 1.33f, 0.16f - r.recoilKick * 0.036f)
+            Matrix.rotateM(localMat, 0, -torsoPitch * 0.78f - r.pitch * 0.65f - r.recoilKick * 7f + breathArm, 1f, 0f, 0f)
+            Matrix.multiplyMM(childMat, 0, torsoMat, 0, localMat, 0)
+            drawPbrPart(env.enemyRifleMesh, childMat, vpMat)
+        }
     }
 
     private fun drawShadowMesh(mesh: Mesh, model: FloatArray) {

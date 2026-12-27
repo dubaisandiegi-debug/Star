@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>BLACK SITE</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
     --bg: #0a0d12;
@@ -149,6 +150,48 @@
   .btn-row { display: flex; gap: 10px; margin-top: 16px; }
   .btn-sec { flex: 1; height: 46px; background: var(--border); color: var(--white); border: none; border-radius: 4px; font-weight: 700; letter-spacing: 1px; cursor: pointer; }
   .btn-pri { flex: 1; height: 46px; background: var(--amber); color: var(--bg); border: none; border-radius: 4px; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
+  .cta-btn.online-btn { background: rgba(24, 34, 48, 0.9); color: #56b4ff; border: 1.5px solid #3c9cff; min-width: 150px; }
+  canvas#nameplateCanvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #respawnBanner {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    background: rgba(12, 16, 22, 0.88); border: 1.5px solid var(--crimson); color: var(--crimson);
+    padding: 14px 26px; border-radius: 8px; font-size: 18px; font-weight: 800; letter-spacing: 2px;
+    pointer-events: none; text-align: center;
+  }
+  #onlineOverlay, #scoreboardOverlay {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(10, 13, 18, 0.86); padding: 20px; z-index: 30;
+  }
+  .online-box {
+    width: min(460px, 94vw); max-height: 92dvh; overflow-y: auto;
+    background: rgba(18, 24, 32, 0.97); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px; text-align: left;
+  }
+  .field-lbl { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: 1.2px; margin-bottom: 5px; display: block; font-family: monospace; }
+  .txt-in {
+    width: 100%; height: 44px; background: rgba(10, 13, 18, 0.9); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--white); padding: 0 12px; font-size: 14px; font-weight: 700;
+    font-family: monospace; user-select: text; -webkit-user-select: text; touch-action: auto;
+  }
+  .mode-row { display: flex; gap: 8px; margin-top: 6px; }
+  .mode-btn {
+    flex: 1; height: 42px; background: rgba(10, 13, 18, 0.8); border: 1px solid var(--border);
+    color: var(--muted); border-radius: 6px; font-weight: 800; font-size: 12px; letter-spacing: 1px; cursor: pointer;
+  }
+  .mode-btn.active { background: rgba(255, 179, 0, 0.2); border-color: var(--amber); color: var(--amber); }
+  .room-badge {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: rgba(60, 156, 255, 0.12); border: 1px solid #3c9cff; border-radius: 6px; padding: 10px 12px; margin-top: 10px;
+  }
+  .roster-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 150px; overflow-y: auto; }
+  .roster-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: rgba(12, 16, 22, 0.72); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+    font-size: 12px; font-family: monospace;
+  }
+  .sb-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-family: monospace; font-size: 12px; }
+  .sb-table th { text-align: left; color: var(--muted); font-size: 10px; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+  .sb-table td { padding: 8px 4px; border-bottom: 1px solid rgba(45, 57, 71, 0.5); }
   @media (max-width: 720px) {
     #joystick { width: 102px; height: 102px; bottom: 56px; }
     #rightCluster { width: 162px; height: 152px; bottom: 56px; }
@@ -161,6 +204,7 @@
 <canvas id="gl"></canvas>
 <div id="vignette"></div>
 <div id="damageVig"></div>
+<canvas id="nameplateCanvas"></canvas>
 
 <svg id="crosshair" viewBox="0 0 120 120">
   <g id="chLines" stroke="#f0f4f8" stroke-width="2" stroke-linecap="round">
@@ -180,11 +224,14 @@
 <div id="killfeed"></div>
 
 <div id="hud">
+  <div id="respawnBanner" style="display:none;">RESPAWNING IN <span id="respawnSec">2.2s</span></div>
   <div class="top-bar">
     <div class="chip-row">
       <div class="chip green" id="hpChip"><span class="lbl">HP</span><span class="val" id="hudHp">100</span></div>
       <div class="chip amber"><span class="lbl">SCORE</span><span class="val" id="hudScore">0</span></div>
-      <div class="chip"><span class="lbl">WAVE</span><span class="val" id="hudWave">1</span></div>
+      <div class="chip" id="waveChip"><span class="lbl">WAVE</span><span class="val" id="hudWave">1</span></div>
+      <div class="chip amber" id="roomChip" style="display:none;"><span class="lbl">ROOM</span><span class="val" id="hudRoom">----</span></div>
+      <button class="chip interactive" id="opsChip" style="display:none;cursor:pointer;color:var(--white);"><span class="lbl">OPS</span><span class="val" id="hudOps">1</span></button>
       <div class="chip green" id="streakChip" style="display:none;"><span class="lbl">STREAK</span><span class="val" id="hudStreak">x2</span></div>
     </div>
     <div class="chip-row interactive">
@@ -238,8 +285,71 @@
     <div class="best-pill" id="bestPill" style="display:none;">BEST &nbsp;<span id="bestVal">0</span></div><br/>
     <div class="cta-row">
       <button class="cta-btn" id="btnPlay">▶ PLAY</button>
+      <button class="cta-btn online-btn" id="btnOnline">ONLINE</button>
       <button class="icon-btn" id="btnTitleFs" title="Fullscreen" style="width:52px;height:52px;border-radius:4px;">⛶</button>
     </div>
+  </div>
+</div>
+
+<div id="onlineOverlay">
+  <div class="online-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div>
+        <div style="font-size:10px;color:#3c9cff;letter-spacing:1.4px;font-weight:700;">CHROME WEBRTC MULTIPLAYER</div>
+        <h2 style="margin:2px 0 0 0;color:var(--white);letter-spacing:2px;">ONLINE LOBBY</h2>
+      </div>
+      <button class="icon-btn" id="btnOnlineClose" style="width:40px;height:40px;">✕</button>
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <label class="field-lbl" for="inCallsign">OPERATOR CALLSIGN</label>
+      <input class="txt-in" id="inCallsign" maxlength="12" placeholder="ALPHA-1" />
+    </div>
+
+    <div id="lobbyCreateJoin">
+      <span class="field-lbl">MATCH MODE</span>
+      <div class="mode-row">
+        <button class="mode-btn active" id="btnModePvp">PVP ARENA</button>
+        <button class="mode-btn" id="btnModeCoop">CO-OP WAVES</button>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn-pri" id="btnCreateRoom" style="background:#3c9cff;color:#06111e;">CREATE ROOM</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <input class="txt-in" id="inRoomCode" maxlength="6" placeholder="ROOM CODE (E.G. K7M2P)" style="text-transform:uppercase;flex:1;" />
+        <button class="btn-pri" id="btnJoinRoom" style="flex:0 0 96px;">JOIN</button>
+      </div>
+    </div>
+
+    <div id="lobbyActiveRoom" style="display:none;">
+      <div class="room-badge">
+        <div>
+          <div style="font-size:10px;color:#8cc8ff;letter-spacing:1px;">ROOM CODE (<span id="lblRoomMode">PVP</span>)</div>
+          <div style="font-size:22px;font-weight:900;letter-spacing:4px;font-family:monospace;color:var(--white);" id="lblRoomCode">-----</div>
+        </div>
+        <button class="pill" id="btnCopyCode" style="border-color:#3c9cff;color:#8cc8ff;">COPY CODE</button>
+      </div>
+      <div class="roster-list" id="rosterList"></div>
+      <div class="btn-row">
+        <button class="btn-sec" id="btnLeaveLobby" style="background:rgba(255,59,78,0.22);border:1px solid var(--crimson);color:var(--crimson);">LEAVE</button>
+        <button class="btn-pri" id="btnDeployMatch">DEPLOY MATCH</button>
+      </div>
+    </div>
+
+    <div id="onlineStatus" style="margin-top:10px;font-size:11px;font-family:monospace;color:var(--muted);">Create a room or enter a friend's room code to play live in Chrome.</div>
+  </div>
+</div>
+
+<div id="scoreboardOverlay">
+  <div class="online-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;color:var(--amber);letter-spacing:2px;">MATCH SCOREBOARD</h3>
+      <button class="icon-btn" id="btnCloseScoreboard" style="width:38px;height:38px;">✕</button>
+    </div>
+    <table class="sb-table">
+      <thead><tr><th>OPERATOR</th><th>KILLS</th><th>DEATHS</th><th>STATUS</th></tr></thead>
+      <tbody id="scoreboardBody"></tbody>
+    </table>
   </div>
 </div>
 
@@ -257,6 +367,7 @@
       <input type="range" id="sensSlider" min="0.4" max="2.2" step="0.1" value="1.0" style="width:100%;accent-color:var(--amber);" />
     </div>
     <div class="btn-row">
+      <button class="btn-sec" id="btnLeaveRoom" style="display:none;background:rgba(255,59,78,0.22);border:1px solid var(--crimson);color:var(--crimson);">LEAVE ROOM</button>
       <button class="btn-sec" id="btnRestart">RESTART</button>
       <button class="btn-pri" id="btnResume">RESUME</button>
     </div>
@@ -1417,6 +1528,9 @@ const ENEMY_TORSO = part((()=>{const b=new MeshBuilder();b.addBox(0,1.16,0,0.42,
 const ENEMY_VEST = part((()=>{const b=new MeshBuilder();b.addBox(0,1.19,0,0.44,0.42,0.26);b.addBox(0,0.92,0,0.43,0.09,0.26);return b.build();})(), matEnemyVest);
 const ENEMY_HEAD = part((()=>{const b=new MeshBuilder();b.addSphere(0,1.60,0,0.122,0.142,0.128,12,16);return b.build();})(), matEnemySkin);
 const ENEMY_CAP = part((()=>{const b=new MeshBuilder();b.addSphere(0,1.655,-0.01,0.128,0.088,0.132,8,14);b.addBox(0,1.64,0.12,0.20,0.022,0.10);b.addBox(0,1.605,0.118,0.19,0.036,0.03);return b.build();})(), matEnemyVest);
+const matRemoteVest = mat(0.18,0.48,0.88,{metal:0.16,rough:0.62,tex:TEX.fabricSlate,bump:0.34});
+const REMOTE_VEST = part(ENEMY_VEST.mesh, matRemoteVest);
+const REMOTE_CAP = part(ENEMY_CAP.mesh, matRemoteVest);
 const ENEMY_THIGH = part((()=>{const b=new MeshBuilder();b.addBox(0,-0.22,0,0.162,0.44,0.182);b.addBox(0,-0.41,0.085,0.128,0.105,0.040);return b.build();})(), matEnemyPants);
 const ENEMY_SHIN = part((()=>{const b=new MeshBuilder();b.addBox(0,-0.19,0,0.132,0.38,0.148);b.addBox(0,-0.39,0.048,0.142,0.10,0.24);return b.build();})(), matEnemyPants);
 const ENEMY_ARM_L = part((()=>{const b=new MeshBuilder();b.addBox(0,-0.14,0.04,0.11,0.28,0.12);b.addBoxRotX(0.06,-0.26,0.18,0.095,0.10,0.28,-0.35);return b.build();})(), matEnemyJacket);
@@ -1944,6 +2058,9 @@ const G = {
   score:0, best:+(localStorage.getItem('bs_best')||0), wave:1, waveTransitionPending:false, waveClearTimer:0, streak:0, streakT:0, kills:0, crits:0, fired:0, hit:0,
   flashT:0, flashS:1, pX:0, pY:1.5, pZ:0, pR:1, pG:0.68, pB:0.25, pI:0,
   hmA:0, hmCrit:false, kfText:'', kfA:0, titleT:0, totalT:0,
+  isOnline:false, onlineRoom:'', onlineMode:'PVP', onlineOps:1,
+  onlineRespawnT:0, onlineHpProt:0, onlineKills:0, onlineDeaths:0, localShotSeq:0,
+  remotes: [],
   targets: [], drums: [],
   casings: Array.from({length:28}, ()=>({a:false})), cIdx:0,
   tracers: Array.from({length:18}, ()=>({a:false,enemy:false})), tIdx:0,
@@ -1957,7 +2074,7 @@ const A = {
   suppZ:0, suppRZ:0, suppVis:false, slideZ:0,
   lhX:0,lhY:0,lhZ:0,lhRX:0,lhRY:0,lhRZ:0,
   camP:0, camY:0, shakeX:0, shakeY:0, fovOff:0, roll:0, camPushZ:0, hsZoom:0, autoZoom:0,
-  adsB:0, crouchB:0, moveB:0, walkC:0, idleT:0, lastCrouch:false,
+  adsB:0, crouchB:0, moveB:0, runB:0, walkC:0, idleT:0, lastCrouch:false,
   spSwayX:new Float32Array(2), spSwayY:new Float32Array(2),
   spKickZ:new Float32Array(2), spKickP:new Float32Array(2), spKickY:new Float32Array(2), spKickR:new Float32Array(2),
   spCamImpP:new Float32Array(2), spCamImpY:new Float32Array(2), spCamImpR:new Float32Array(2), spCamBack:new Float32Array(2),
@@ -2038,9 +2155,20 @@ function setupHouseEnemies(waveNum = 1) {
 }
 setupHouseEnemies(1);
 
+const ONLINE_SPAWNS = [
+  [0, 13.5, 0], [0, -41.5, 180], [-18.5, -15.0, 90],
+  [18.5, -15.0, -90], [-12.5, 10.5, 25], [12.5, -38.5, 155]
+];
+function applyOnlineSpawn(idx) {
+  const sp = ONLINE_SPAWNS[((idx % ONLINE_SPAWNS.length) + ONLINE_SPAWNS.length) % ONLINE_SPAWNS.length];
+  G.px = sp[0]; G.pz = sp[1]; G.py = 1.65; G.yaw = sp[2]; G.pitch = 0;
+  G.velX = 0; G.velZ = 0;
+}
+
 function startGame() {
   sound.init();
   enterFullscreen();
+  G.isOnline = false; G.onlineRoom = ''; G.onlineRespawnT = 0; G.remotes = [];
   G.phase = 'PLAYING';
   G.px = 0; G.py = 1.65; G.pz = 13.5; G.yaw = 0; G.pitch = 0;
   G.hp = 100; G.damageFlash = 0; G.timeSinceHit = 5;
@@ -2056,13 +2184,338 @@ function startGame() {
   G.tracers.forEach(tr=>tr.a=false);
   setupHouseEnemies(1);
   document.getElementById('titleOverlay').style.display = 'none';
+  document.getElementById('onlineOverlay').style.display = 'none';
   document.getElementById('pauseOverlay').style.display = 'none';
   document.getElementById('gameOverOverlay').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
+  hudPrev.roomMode = null; syncHud();
+}
+
+function startOnlineMatch(roomCode, mode, spawnIdx) {
+  sound.init();
+  enterFullscreen();
+  G.isOnline = true;
+  G.onlineRoom = roomCode;
+  G.onlineMode = mode === 'COOP' ? 'COOP' : 'PVP';
+  G.onlineRespawnT = 0;
+  G.onlineHpProt = 1.6;
+  G.onlineKills = 0;
+  G.onlineDeaths = 0;
+  G.localShotSeq = 0;
+  G.phase = 'PLAYING';
+  applyOnlineSpawn(spawnIdx || 0);
+  G.hp = 100; G.damageFlash = 0; G.timeSinceHit = 5;
+  G.score = 0; G.wave = 1; G.waveTransitionPending = false; G.waveClearTimer = 0;
+  G.streak = 0; G.kills = 0; G.crits = 0; G.fired = 0; G.hit = 0;
+  G.focusE = 1; G.focus = false; G.ads = false; G.crouch = false; G.firing = false;
+  G.mag = {M4A1:30, USPS:12, KARAMBIT:0}; G.res = {M4A1:180, USPS:60, KARAMBIT:0};
+  G.weapon = 'M4A1'; A.reloading = false; A.switching = false; A.inspecting = false; A.togglingSupp = false;
+  A.lastCrouch = false;
+  syncEmptyState('M4A1', 30); syncEmptyState('USPS', 12);
+  G.decals.forEach(d=>d.a=false);
+  G.tracers.forEach(tr=>tr.a=false);
+  if (G.onlineMode === 'COOP') setupHouseEnemies(1); else { G.targets = []; G.drums = [{x:-11.5,z:5.0,alive:true,res:0},{x:11.5,z:-35.0,alive:true,res:0}]; }
+  document.getElementById('titleOverlay').style.display = 'none';
+  document.getElementById('onlineOverlay').style.display = 'none';
+  document.getElementById('pauseOverlay').style.display = 'none';
+  document.getElementById('gameOverOverlay').style.display = 'none';
+  document.getElementById('scoreboardOverlay').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  hudPrev.roomMode = null; syncHud();
+}
+
+function leaveOnlineMatch() {
+  NET.leave();
+  G.isOnline = false; G.onlineRoom = ''; G.onlineRespawnT = 0; G.remotes = []; G.remoteMap = {};
+  G.phase = 'TITLE'; G.firing = false;
+  setupHouseEnemies(1);
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('pauseOverlay').style.display = 'none';
+  document.getElementById('scoreboardOverlay').style.display = 'none';
+  document.getElementById('onlineOverlay').style.display = 'none';
+  document.getElementById('titleOverlay').style.display = 'flex';
+  clearNameplates();
+}
+
+const NET = {
+  peer: null,
+  isHost: false,
+  roomCode: '',
+  mode: 'PVP',
+  started: false,
+  callsign: localStorage.getItem('bs_callsign') || ('OP-' + Math.floor(100 + Math.random()*900)),
+  selfId: localStorage.getItem('bs_pid') || ('op_' + Math.random().toString(36).slice(2, 10)),
+  conns: [],
+  hostConn: null,
+  roster: [],
+  remoteMap: {},
+  poseAccum: 0,
+  spawnCounter: 0,
+
+  genCode() {
+    const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    for (let i = 0; i < 5; i++) s += ch[Math.floor(Math.random() * ch.length)];
+    return s;
+  },
+  setStatus(msg, err = false) {
+    const el = document.getElementById('onlineStatus');
+    if (el) { el.textContent = msg; el.style.color = err ? 'var(--crimson)' : 'var(--muted)'; }
+  },
+  renderLobby() {
+    const inRoom = !!this.roomCode;
+    document.getElementById('lobbyCreateJoin').style.display = inRoom ? 'none' : 'block';
+    document.getElementById('lobbyActiveRoom').style.display = inRoom ? 'block' : 'none';
+    if (!inRoom) return;
+    document.getElementById('lblRoomCode').textContent = this.roomCode;
+    document.getElementById('lblRoomMode').textContent = this.mode;
+    const list = document.getElementById('rosterList');
+    list.innerHTML = '';
+    for (const p of this.roster) {
+      const div = document.createElement('div');
+      div.className = 'roster-item';
+      const role = p.id === this.roster[0]?.id ? 'HOST' : 'READY';
+      div.innerHTML = `<span>${p.callsign}${p.id===this.selfId?' (YOU)':''}</span><span style="color:${p.id===this.roster[0]?.id?'var(--amber)':'var(--green)'}">${role}</span>`;
+      list.appendChild(div);
+    }
+    const dep = document.getElementById('btnDeployMatch');
+    dep.style.display = this.isHost ? 'block' : 'none';
+    G.onlineOps = Math.max(1, this.roster.length);
+  },
+  updateScoreboard() {
+    const body = document.getElementById('scoreboardBody');
+    if (!body) return;
+    body.innerHTML = '';
+    const rows = [
+      { id: this.selfId, callsign: this.callsign + ' (YOU)', kills: G.onlineKills, deaths: G.onlineDeaths, alive: G.onlineRespawnT <= 0 },
+      ...G.remotes.map(r => ({ id: r.id, callsign: r.callsign, kills: r.kills, deaths: r.deaths, alive: r.alive }))
+    ].sort((a, b) => b.kills - a.kills);
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${row.callsign}</td><td style="color:var(--green)">${row.kills}</td><td>${row.deaths}</td><td style="color:${row.alive?'var(--white)':'var(--crimson)'}">${row.alive?'ACTIVE':'RESPAWN'}</td>`;
+      body.appendChild(tr);
+    }
+  },
+  iceCfg() {
+    return { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] } };
+  },
+  createRoom(mode) {
+    if (typeof Peer === 'undefined') { this.setStatus('PeerJS unavailable — check internet connection.', true); return; }
+    this.leave();
+    this.isHost = true;
+    this.mode = mode || 'PVP';
+    this.started = false;
+    this.roomCode = this.genCode();
+    this.spawnCounter = 0;
+    this.roster = [{ id: this.selfId, callsign: this.callsign, spawnIdx: 0 }];
+    this.setStatus('Creating room ' + this.roomCode + '...');
+    this.renderLobby();
+    const peer = new Peer('bs3d-m4-host-' + this.roomCode, this.iceCfg());
+    this.peer = peer;
+    peer.on('open', () => {
+      this.setStatus('Room ready. Share code ' + this.roomCode + ' with Chrome players!');
+      this.renderLobby();
+    });
+    peer.on('connection', (conn) => this.attachHostConn(conn));
+    peer.on('error', (err) => {
+      this.setStatus('Connection error: ' + (err?.type || err?.message || 'Peer error'), true);
+    });
+  },
+  joinRoom(code) {
+    if (typeof Peer === 'undefined') { this.setStatus('PeerJS unavailable — check internet connection.', true); return; }
+    const clean = (code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (clean.length < 4) { this.setStatus('Enter a valid 4-6 character room code.', true); return; }
+    this.leave();
+    this.isHost = false;
+    this.started = false;
+    this.roomCode = clean;
+    this.setStatus('Connecting to room ' + clean + '...');
+    const peer = new Peer(undefined, this.iceCfg());
+    this.peer = peer;
+    peer.on('open', () => {
+      const conn = peer.connect('bs3d-m4-host-' + clean, { reliable: false });
+      this.hostConn = conn;
+      conn.on('open', () => {
+        this.setStatus('Connected to host! Waiting for deploy...');
+        conn.send({ type: 'JOIN', id: this.selfId, callsign: this.callsign });
+      });
+      conn.on('data', (msg) => this.handleMessage(msg, conn));
+      conn.on('close', () => {
+        this.setStatus('Disconnected from host.', true);
+        if (G.isOnline && G.phase === 'PLAYING') { G.kfText = 'HOST DISCONNECTED'; G.kfA = 2.5; }
+      });
+    });
+    peer.on('error', (err) => {
+      this.setStatus('Could not reach room ' + clean + ' (' + (err?.type || 'error') + ').', true);
+    });
+  },
+  attachHostConn(conn) {
+    this.conns.push(conn);
+    conn.on('data', (msg) => {
+      if (msg && msg.type === 'JOIN') {
+        conn._pid = msg.id;
+        if (!this.roster.some(r => r.id === msg.id)) {
+          this.spawnCounter++;
+          this.roster.push({ id: msg.id, callsign: (msg.callsign || 'OP').slice(0, 12), spawnIdx: this.spawnCounter });
+        }
+        this.broadcast({ type: 'ROSTER', roomCode: this.roomCode, mode: this.mode, roster: this.roster });
+        this.renderLobby();
+        this.setStatus('Operator ' + (msg.callsign || 'OP') + ' joined!');
+        if (this.started) {
+          conn.send({ type: 'START', roomCode: this.roomCode, mode: this.mode, roster: this.roster });
+        }
+      } else {
+        this.relay(msg, conn);
+        this.handleMessage(msg, conn);
+      }
+    });
+    conn.on('close', () => {
+      this.conns = this.conns.filter(c => c !== conn);
+      if (conn._pid) {
+        this.roster = this.roster.filter(r => r.id !== conn._pid);
+        delete this.remoteMap[conn._pid];
+        G.remotes = Object.values(this.remoteMap);
+        G.onlineOps = Math.max(1, this.roster.length);
+        this.broadcast({ type: 'ROSTER', roomCode: this.roomCode, mode: this.mode, roster: this.roster });
+        this.renderLobby();
+      }
+    });
+  },
+  broadcast(msg) {
+    for (const c of this.conns) if (c.open) c.send(msg);
+  },
+  relay(msg, fromConn) {
+    for (const c of this.conns) if (c !== fromConn && c.open) c.send(msg);
+  },
+  send(msg) {
+    if (this.isHost) this.broadcast(msg);
+    else if (this.hostConn && this.hostConn.open) this.hostConn.send(msg);
+  },
+  deployMatch() {
+    if (!this.isHost || !this.roomCode) return;
+    this.started = true;
+    const pkt = { type: 'START', roomCode: this.roomCode, mode: this.mode, roster: this.roster };
+    this.broadcast(pkt);
+    startOnlineMatch(this.roomCode, this.mode, 0);
+  },
+  spawnRemoteTracer(r) {
+    if (!r.alive || r.weapon === 'KARAMBIT') return;
+    const modelYaw = 180 - r.yaw, yr = modelYaw * DEG, fx = Math.sin(yr), fz = Math.cos(yr);
+    const pr = r.pitch * DEG, cp = Math.cos(pr), dx = fx * cp, dy = Math.sin(pr), dz = fz * cp;
+    const ox = r.x + fx * 0.70, oy = 1.32 - r.crouch * 0.34, oz = r.z + fz * 0.70;
+    const tr = G.tracers[G.tIdx]; G.tIdx = (G.tIdx + 1) % G.tracers.length;
+    tr.a = true; tr.enemy = true; tr.x0 = ox; tr.y0 = oy; tr.z0 = oz;
+    tr.x1 = ox + dx * 28; tr.y1 = oy + dy * 28; tr.z1 = oz + dz * 28; tr.age = 0; tr.life = 0.085;
+  },
+  handleMessage(msg) {
+    if (!msg || !msg.type) return;
+    if (msg.type === 'ROSTER') {
+      this.mode = msg.mode || this.mode;
+      this.roster = msg.roster || [];
+      G.onlineOps = Math.max(1, this.roster.length);
+      this.renderLobby();
+    } else if (msg.type === 'START') {
+      this.mode = msg.mode || this.mode;
+      this.roster = msg.roster || this.roster;
+      G.onlineOps = Math.max(1, this.roster.length);
+      const me = this.roster.find(r => r.id === this.selfId);
+      startOnlineMatch(msg.roomCode || this.roomCode, this.mode, me ? me.spawnIdx : 1);
+    } else if (msg.type === 'POSE') {
+      if (msg.id === this.selfId) return;
+      let r = this.remoteMap[msg.id];
+      if (!r) {
+        r = {
+          id: msg.id, callsign: msg.callsign || 'OP',
+          x: msg.x, y: msg.y, z: msg.z, tx: msg.x, ty: msg.y, tz: msg.z,
+          yaw: msg.yaw, tyaw: msg.yaw, pitch: msg.pitch, crouch: msg.crouch, tcrouch: msg.crouch,
+          lean: msg.lean || 0, weapon: msg.weapon || 'M4A1', hp: msg.hp ?? 100, alive: msg.alive !== false,
+          kills: msg.kills || 0, deaths: msg.deaths || 0, shotSeq: msg.shotSeq || 0,
+          walkCycle: 0, moveSpeedRatio: 0, muzzleFlash: 0, recoilKick: 0, flash: 0, ph: Math.random() * 6
+        };
+        this.remoteMap[msg.id] = r;
+        G.remotes = Object.values(this.remoteMap);
+      } else {
+        const jump = Math.abs(msg.x - r.tx) + Math.abs(msg.z - r.tz);
+        if (jump > 8 || (!r.alive && msg.alive)) { r.x = msg.x; r.y = msg.y; r.z = msg.z; r.yaw = msg.yaw; }
+        r.callsign = msg.callsign || r.callsign;
+        r.tx = msg.x; r.ty = msg.y; r.tz = msg.z; r.tyaw = msg.yaw; r.pitch = msg.pitch;
+        r.tcrouch = msg.crouch; r.lean = msg.lean || 0; r.weapon = msg.weapon || 'M4A1';
+        r.hp = msg.hp ?? 100; r.alive = msg.alive !== false;
+        r.kills = msg.kills || 0; r.deaths = msg.deaths || 0;
+        if ((msg.shotSeq || 0) > r.shotSeq) {
+          r.shotSeq = msg.shotSeq; r.muzzleFlash = 0.065; r.recoilKick = 1.0;
+          this.spawnRemoteTracer(r);
+        }
+      }
+      G.onlineOps = Math.max(G.remotes.length + 1, this.roster.length);
+    } else if (msg.type === 'SHOT') {
+      if (msg.id === this.selfId) return;
+      const r = this.remoteMap[msg.id];
+      if (r) {
+        r.muzzleFlash = 0.065; r.recoilKick = 1.0;
+        if ((msg.shotSeq || 0) > r.shotSeq) r.shotSeq = msg.shotSeq;
+        this.spawnRemoteTracer(r);
+      }
+    } else if (msg.type === 'HIT') {
+      if (msg.targetId === this.selfId && G.isOnline && G.phase === 'PLAYING' && G.onlineRespawnT <= 0 && G.onlineHpProt <= 0 && G.hp > 0) {
+        G.hp = Math.max(0, G.hp - (msg.dmg || 45));
+        G.damageFlash = 0.85; G.timeSinceHit = 0;
+        A.spSwayX[1] = clamp(A.spSwayX[1] - (Math.random()*2-1)*0.18, -0.44, 0.44);
+        A.spSwayY[1] = clamp(A.spSwayY[1] - 0.16, -0.34, 0.34);
+        if (G.hp <= 0) {
+          G.onlineDeaths++; G.onlineRespawnT = 2.2; G.firing = false; G.ads = false;
+          G.kfText = 'DOWNED BY ' + (msg.attackerName || 'OPERATOR').toUpperCase(); G.kfA = 2.2;
+          this.send({ type: 'ELIM', attackerId: msg.attackerId, victimId: this.selfId, victimName: this.callsign, crit: !!msg.crit });
+        }
+      }
+    } else if (msg.type === 'ELIM') {
+      if (msg.attackerId === this.selfId && G.isOnline) {
+        G.onlineKills++; G.kills++; if (msg.crit) G.crits++;
+        G.streak++; G.streakT = 5.0;
+        const pts = msg.crit ? 250 : 100; G.score += pts;
+        G.kfText = (msg.crit ? 'HEADSHOT ' : 'ELIMINATED ') + (msg.victimName || 'OP').toUpperCase() + ' +' + pts;
+        G.kfA = 2.0;
+      }
+    }
+  },
+  sendPose(dt) {
+    if (!G.isOnline || G.phase !== 'PLAYING' || !this.roomCode) return;
+    this.poseAccum += dt;
+    if (this.poseAccum < 0.04) return;
+    this.poseAccum = 0;
+    this.send({
+      type: 'POSE', id: this.selfId, callsign: this.callsign,
+      x: +G.px.toFixed(3), y: +G.py.toFixed(3), z: +G.pz.toFixed(3),
+      yaw: +G.yaw.toFixed(1), pitch: +G.pitch.toFixed(1),
+      crouch: +A.crouchB.toFixed(2), lean: +(A.spStrafeRoll[0]*1.35).toFixed(1),
+      weapon: G.weapon, hp: Math.round(G.hp), alive: G.onlineRespawnT <= 0,
+      kills: G.onlineKills, deaths: G.onlineDeaths, shotSeq: G.localShotSeq
+    });
+  },
+  leave() {
+    try { this.conns.forEach(c => c.close()); } catch(e) {}
+    try { this.hostConn?.close(); } catch(e) {}
+    try { this.peer?.destroy(); } catch(e) {}
+    this.conns = []; this.hostConn = null; this.peer = null;
+    this.isHost = false; this.started = false; this.roomCode = ''; this.roster = [];
+    this.remoteMap = {}; G.remotes = [];
+    this.renderLobby();
+  }
+};
+localStorage.setItem('bs_pid', NET.selfId);
+
+function hitRemoteOperator(r, dmg, crit, hx, hy, hz, dx, dz) {
+  r.flash = 1.0;
+  G.hmA = 1; G.hmCrit = crit;
+  if (crit) { A.hsZoom = 9.0; A.spCamImpP[1] += 14; A.spCamBack[1] += 0.35; }
+  sound.playHit(crit);
+  spawnSparks(hx, hy, hz, -dx*0.5, 0.25, -dz*0.5, crit?18:12, 0.85, 0.10, 0.10);
+  spawnSmoke(hx, hy, hz, false);
+  NET.send({ type: 'HIT', targetId: r.id, attackerId: NET.selfId, attackerName: NET.callsign, dmg, crit });
 }
 
 function triggerReload() {
-  if (G.phase !== 'PLAYING' || G.weapon === 'KARAMBIT' || A.reloading || A.switching || A.togglingSupp) return;
+  if (G.phase !== 'PLAYING' || G.weapon === 'KARAMBIT' || A.reloading || A.switching || A.togglingSupp || (G.isOnline && G.onlineRespawnT > 0)) return;
   const spec = WEAPONS[G.weapon];
   if (G.mag[G.weapon] >= spec.mag || G.res[G.weapon] <= 0) return;
   G.ads = false; A.inspecting = false; A.reloading = true; A.relT = 0;
@@ -2077,7 +2530,7 @@ function switchWeapon(tgt) {
   if (G.phase !== 'PLAYING' || tgt === G.weapon || A.switching) return;
   G.ads = false; G.burst = 0; A.reloading = false; A.inspecting = false; A.togglingSupp = false; A.slashT = -1;
   A.switching = true; A.swPh = 0; A.swT = 0; A.swTarget = tgt;
-  A.spCamImpP[1] -= 14;
+  A.spCamImpP[1] -= 18; A.spCamImpR[1] += 14;
   sound.playSwitch();
 }
 
@@ -2087,53 +2540,65 @@ function toggleSuppressor() {
 }
 
 function fireWeapon() {
+  if (G.isOnline && G.onlineRespawnT > 0) return;
   const w = G.weapon, spec = WEAPONS[w];
   if (w === 'KARAMBIT') {
     G.cd = spec.rate; sound.playKnife(); A.slashT = 0; A.slashCombo = (A.slashCombo+1)%2;
     const dir = A.slashCombo === 0 ? 1 : -1;
-    A.spCamImpR[1] -= dir * 18; A.spCamImpY[1] += dir * 14; A.spCamImpP[1] -= 7;
-    A.shakeE = 0.35;
+    A.spCamImpR[1] -= dir * 24; A.spCamImpY[1] += dir * 18; A.spCamImpP[1] -= 10;
+    A.shakeE = 0.42;
     const yr = G.yaw * DEG, pr = G.pitch * DEG, fx = Math.sin(yr)*Math.cos(pr), fz = -Math.cos(yr)*Math.cos(pr);
     for (const t of G.targets) {
       if (!t.alive) continue;
       const dx = t.x - G.px, dz = t.z - G.pz, d = Math.hypot(dx, dz);
       if (d < 3.4 && (dx*fx + dz*fz)/Math.max(d,0.01) > 0.45) { applyTargetHit(t, spec.dmg, true, t.x, 1.30, t.z, fx, fz); break; }
     }
+    if (G.isOnline && G.onlineMode === 'PVP') {
+      for (const r of G.remotes) {
+        if (!r.alive) continue;
+        const dx = r.x - G.px, dz = r.z - G.pz, d = Math.hypot(dx, dz);
+        if (d < 3.4 && (dx*fx + dz*fz)/Math.max(d,0.01) > 0.45) { hitRemoteOperator(r, 100, true, r.x, 1.30, r.z, fx, fz); break; }
+      }
+    }
     return;
   }
   if (G.mag[w] <= 0) { sound.playDry(); G.cd = 0.22; G.burst = 0; triggerReload(); return; }
   G.mag[w]--; syncEmptyState(w, G.mag[w]); G.fired++; G.cd = spec.rate;
+  if (G.isOnline) {
+    G.localShotSeq++;
+    NET.send({ type: 'SHOT', id: NET.selfId, shotSeq: G.localShotSeq });
+  }
   const supp = (w === 'M4A1' && A.m4Supp) || w === 'USPS';
   if (w === 'M4A1') sound.playM4(supp); else sound.playPistol();
 
-  const adsM = A.adsB > 0.5 ? 0.46 : 1.0, supM = supp ? 0.80 : 1.0;
+  const adsM = A.adsB > 0.5 ? 0.48 : 1.0, supM = supp ? 0.80 : 1.0;
   if (w === 'M4A1') {
     A.m4Dust = true;
-    A.spKickZ[1] += (A.adsB > 0.5 ? 1.15 : 1.38) * supM;
-    A.spKickP[1] += 88 * adsM * supM;
-    const hz = (Math.random()*2-1)*0.72*adsM;
-    A.spKickR[1] += -6 * adsM * supM + hz * 28; A.spKickY[1] += hz * 14;
+    A.spKickZ[1] += (A.adsB > 0.5 ? 1.55 : 1.92) * supM;
+    A.spKickP[1] += 155 * adsM * supM;
+    const hz = (Math.random()*2-1)*0.88*adsM;
+    A.spKickR[1] += -16 * adsM * supM + hz * 48; A.spKickY[1] += hz * 24;
     A.boltC = 1; A.trigPull = 1;
-    A.recP = Math.min(9.5, A.recP + 1.35*adsM*supM);
-    A.recY = clamp(A.recY + (Math.random()*2-1)*0.34*adsM, -3.2, 3.2);
-    A.spCamImpP[1] += 18.0*adsM*supM; A.spCamImpR[1] += hz*10;
-    A.spCamBack[1] += 0.46*adsM*supM; A.spCrouchDip[1] -= 0.09*adsM*supM;
-    A.braceT = Math.min(0.9, A.braceT + 0.28*supM);
-    A.shakeE = Math.min(0.78, A.shakeE + 0.36*supM);
-    A.fovOff = Math.min(1.8, A.fovOff + 0.55*supM);
+    A.recP = Math.min(12.5, A.recP + 2.05*adsM*supM);
+    A.recY = clamp(A.recY + (Math.random()*2-1)*0.52*adsM, -4.4, 4.4);
+    A.spCamImpP[1] += 30.0*adsM*supM; A.spCamImpY[1] += hz*15.0; A.spCamImpR[1] += hz*22.0;
+    A.spCamBack[1] += 0.82*adsM*supM; A.spCrouchDip[1] -= 0.16*adsM*supM;
+    A.braceT = Math.min(1.0, A.braceT + 0.42*supM);
+    A.shakeE = Math.min(1.10, A.shakeE + 0.52*supM);
+    A.fovOff = Math.min(3.2, A.fovOff + 1.05*supM);
   } else {
-    A.spKickZ[1] += 0.92 * adsM;
-    A.spKickP[1] += 108 * adsM;
-    const hz = (Math.random()*2-1)*0.85*adsM;
-    A.spKickR[1] += hz * 36;
+    A.spKickZ[1] += 1.32 * adsM;
+    A.spKickP[1] += 180 * adsM;
+    const hz = (Math.random()*2-1)*0.95*adsM;
+    A.spKickR[1] += hz * 54; A.spKickY[1] += hz * 16;
     A.boltC = 1; A.trigPull = 1;
-    A.recP = Math.min(7.5, A.recP + 1.05*adsM);
-    A.recY = clamp(A.recY + (Math.random()*2-1)*0.26*adsM, -2.4, 2.4);
-    A.spCamImpP[1] += 14.0*adsM; A.spCamImpR[1] += hz*8;
-    A.spCamBack[1] += 0.26*adsM; A.spCrouchDip[1] -= 0.05*adsM;
-    A.braceT = Math.min(0.65, A.braceT + 0.18);
-    A.shakeE = Math.min(0.62, A.shakeE + 0.28);
-    A.fovOff = Math.min(1.2, A.fovOff + 0.40);
+    A.recP = Math.min(9.5, A.recP + 1.55*adsM);
+    A.recY = clamp(A.recY + (Math.random()*2-1)*0.40*adsM, -3.2, 3.2);
+    A.spCamImpP[1] += 23.0*adsM; A.spCamImpY[1] += hz*11.0; A.spCamImpR[1] += hz*16.0;
+    A.spCamBack[1] += 0.48*adsM; A.spCrouchDip[1] -= 0.10*adsM;
+    A.braceT = Math.min(0.8, A.braceT + 0.28);
+    A.shakeE = Math.min(0.88, A.shakeE + 0.42);
+    A.fovOff = Math.min(2.2, A.fovOff + 0.72);
   }
 
   G.flashT = supp ? 0.025 : 0.052; G.flashS = supp ? 0.42 : 0.85 + Math.random()*0.45;
@@ -2153,7 +2618,7 @@ function fireWeapon() {
   const ry = (G.yaw + A.camY + (Math.random()*2-1)*spr)*DEG, rp = (G.pitch + A.camP + (Math.random()*2-1)*spr)*DEG;
   const dx = Math.sin(ry)*Math.cos(rp), dy = Math.sin(rp), dz = -Math.cos(ry)*Math.cos(rp);
 
-  let bestD = 105, kind = 0, hT = null, hD = null, hnx = 0, hny = 1, hnz = 0;
+  let bestD = 105, kind = 0, hT = null, hR = null, hD = null, hnx = 0, hny = 1, hnz = 0;
   for (const b of colliders) {
     const d = intersectRayAABB(G.px, G.py, G.pz, dx, dy, dz, b, bestD, tmpShotN);
     if (d >= 0 && d <= bestD) { bestD = d; kind = 1; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
@@ -2168,12 +2633,27 @@ function fireWeapon() {
     const yRad = t.yaw * DEG, erx = Math.cos(yRad), erz = -Math.sin(yRad);
     const leanShift = -Math.sin(t.leanRoll * DEG) * 0.44;
     const hd = intersectRaySphere(G.px, G.py, G.pz, dx, dy, dz, t.x + erx*leanShift, 1.60 - crouchDrop, t.z + erz*leanShift, 0.20, bestD);
-    if (hd >= 0 && hd <= bestD) { bestD = hd; kind = 3; hT = t; hnx=-dx; hny=0; hnz=-dz; }
+    if (hd >= 0 && hd <= bestD) { bestD = hd; kind = 3; hT = t; hR = null; hnx=-dx; hny=0; hnz=-dz; }
     const midX = t.x + erx*(leanShift*0.5), midZ = t.z + erz*(leanShift*0.5);
     const padX = 0.31 + Math.abs(erx*leanShift)*0.5, padZ = 0.26 + Math.abs(erz*leanShift)*0.5;
     tmpBox[0]=midX-padX; tmpBox[1]=0.06; tmpBox[2]=midZ-padZ; tmpBox[3]=midX+padX; tmpBox[4]=1.48-crouchDrop; tmpBox[5]=midZ+padZ;
     const bd = intersectRayAABB(G.px, G.py, G.pz, dx, dy, dz, tmpBox, bestD, tmpShotN);
-    if (bd >= 0 && bd <= bestD) { bestD = bd; kind = 2; hT = t; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
+    if (bd >= 0 && bd <= bestD) { bestD = bd; kind = 2; hT = t; hR = null; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
+  }
+  if (G.isOnline && G.onlineMode === 'PVP') {
+    for (const r of G.remotes) {
+      if (!r.alive) continue;
+      const crouchDrop = r.crouch * 0.34, modelYaw = 180 - r.yaw;
+      const yRad = modelYaw * DEG, erx = Math.cos(yRad), erz = -Math.sin(yRad);
+      const leanShift = -Math.sin(r.lean * DEG) * 0.44;
+      const hd = intersectRaySphere(G.px, G.py, G.pz, dx, dy, dz, r.x + erx*leanShift, 1.60 - crouchDrop, r.z + erz*leanShift, 0.21, bestD);
+      if (hd >= 0 && hd <= bestD) { bestD = hd; kind = 7; hR = r; hT = null; hnx=-dx; hny=0; hnz=-dz; }
+      const midX = r.x + erx*(leanShift*0.5), midZ = r.z + erz*(leanShift*0.5);
+      const padX = 0.32 + Math.abs(erx*leanShift)*0.5, padZ = 0.27 + Math.abs(erz*leanShift)*0.5;
+      tmpBox[0]=midX-padX; tmpBox[1]=0.06; tmpBox[2]=midZ-padZ; tmpBox[3]=midX+padX; tmpBox[4]=1.48-crouchDrop; tmpBox[5]=midZ+padZ;
+      const bd = intersectRayAABB(G.px, G.py, G.pz, dx, dy, dz, tmpBox, bestD, tmpShotN);
+      if (bd >= 0 && bd <= bestD) { bestD = bd; kind = 6; hR = r; hT = null; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
+    }
   }
   for (const dr of G.drums) {
     if (!dr.alive) continue;
@@ -2183,7 +2663,6 @@ function fireWeapon() {
   }
 
   const hx = G.px + dx*bestD, hy = G.py + dy*bestD, hz = G.pz + dz*bestD;
-  // Near-miss suppression: shots flying near alive enemies force them to duck back into cover!
   for (const t of G.targets) {
     if (!t.alive || t === hT) continue;
     const ex = t.x - G.px, ey = (1.25 - t.crouch*0.26) - G.py, ez = t.z - G.pz;
@@ -2209,6 +2688,8 @@ function fireWeapon() {
     spawnSparks(hx,hy,hz,hnx,hny,hnz,8,1,0.85,0.6);
   } else if (kind === 2) { G.hit++; applyTargetHit(hT, spec.dmg, false, hx, hy, hz, dx, dz); }
   else if (kind === 3) { G.hit++; applyTargetHit(hT, spec.dmg*spec.hs, true, hx, hy, hz, dx, dz); }
+  else if (kind === 6) { G.hit++; hitRemoteOperator(hR, 45, false, hx, hy, hz, dx, dz); }
+  else if (kind === 7) { G.hit++; hitRemoteOperator(hR, 100, true, hx, hy, hz, dx, dz); }
   else if (kind === 5) {
     G.hit++; hD.alive = false; hD.res = 10.0; sound.playM4(false);
     spawnSparks(hD.x,0.8,hD.z,0,1,0,36,1,0.55,0.12);
@@ -2220,6 +2701,13 @@ function fireWeapon() {
       if (!t.alive) continue;
       const ex = t.x - hD.x, ez = t.z - hD.z, d = Math.max(0.01, Math.hypot(ex, ez));
       if (d < 6.8) applyTargetHit(t, 200, true, t.x, 1.2, t.z, ex/d, ez/d);
+    }
+    if (G.isOnline && G.onlineMode === 'PVP') {
+      for (const r of G.remotes) {
+        if (!r.alive) continue;
+        const ex = r.x - hD.x, ez = r.z - hD.z, d = Math.max(0.01, Math.hypot(ex, ez));
+        if (d < 6.8) hitRemoteOperator(r, 100, true, r.x, 1.2, r.z, ex/d, ez/d);
+      }
     }
   }
 
@@ -2237,7 +2725,7 @@ function applyTargetHit(t, dmg, crit, hx, hy, hz, bdx, bdz) {
   t.targetFallYaw = (Math.random() * 2 - 1) * 32;
 
   G.hmA = 1; G.hmCrit = crit;
-  if (crit) { A.hsZoom = 8.2; A.spCamImpP[1] += 9; }
+  if (crit) { A.hsZoom = 9.0; A.spCamImpP[1] += 14; A.spCamBack[1] += 0.35; }
   sound.playHit(crit);
   spawnSparks(hx, hy, hz, -bdx*0.5, 0.25, -bdz*0.5, crit?18:12, 0.85, 0.10, 0.10);
   spawnSmoke(hx, hy, hz, false);
@@ -2278,99 +2766,103 @@ function spawnSmoke(x,y,z,big) {
 
 function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   A.idleT += dt;
-  A.shakePh += dt * 18;
+  A.shakePh += dt * 21;
 
-  // Detect crouch transition for realistic knee-bend weight dip
   if (G.crouch !== A.lastCrouch) {
     A.lastCrouch = G.crouch;
-    A.spCrouchDip[1] += G.crouch ? -0.34 : 0.30;
-    A.spCamImpP[1] += G.crouch ? -9 : 7;
-    A.spKickR[1] += G.crouch ? -10 : 8;
+    A.spCrouchDip[1] += G.crouch ? -0.46 : 0.40;
+    A.spCamImpP[1] += G.crouch ? -13 : 10;
+    A.spKickR[1] += G.crouch ? -16 : 13;
+    A.spKickP[1] += G.crouch ? 18 : -14;
   }
 
   const effAds = G.ads && !A.reloading && !A.switching && !A.togglingSupp && !A.inspecting && G.weapon !== 'KARAMBIT';
-  A.adsB = expDecay(A.adsB, effAds ? 1 : 0, 12.0, dt);
+  A.adsB = expDecay(A.adsB, effAds ? 1 : 0, 12.5, dt);
   const adsArc = A.adsB * (1 - A.adsB) * 4;
-  A.crouchB = expDecay(A.crouchB, G.crouch ? 1 : 0, 8.5, dt);
+  A.crouchB = expDecay(A.crouchB, G.crouch ? 1 : 0, 8.8, dt);
 
-  // Critically-damped inertia sway & subtle strafe lean (zero rubbery bounce!)
-  springStep(A.spSwayX, 0, 110, 21.0, dt);
-  springStep(A.spSwayY, 0, 115, 21.5, dt);
-  springStep(A.spStrafeX, -strafeInput * 0.008 * (1 - A.adsB * 0.7), 110, 21.0, dt);
-  springStep(A.spStrafeRoll, -strafeInput * (effAds ? 0.25 : 0.85), 100, 20.0, dt);
-  springStep(A.spCrouchDip, 0, 120, 22.0, dt);
+  springStep(A.spSwayX, 0, 86, 13.5, dt);
+  springStep(A.spSwayY, 0, 92, 14.2, dt);
+  springStep(A.spStrafeX, -strafeInput * 0.016 * (1 - A.adsB * 0.72), 88, 14.8, dt);
+  springStep(A.spStrafeRoll, -strafeInput * (effAds ? 0.65 : 2.65), 82, 14.2, dt);
+  springStep(A.spCrouchDip, 0, 105, 17.5, dt);
 
-  // Grounded walking gait (only advances while moving; settles smoothly on stop)
-  A.moveB = expDecay(A.moveB, clamp(moveLen, 0, 1), 9.5, dt);
-  const strideFreq = G.crouch ? 6.2 : (effAds ? 7.0 : 9.0);
+  A.moveB = expDecay(A.moveB, clamp(moveLen, 0, 1), 10.0, dt);
+  const wantsJog = moveLen > 0.56 && !effAds && !G.crouch && !A.reloading && !A.inspecting && !A.togglingSupp;
+  A.runB = expDecay(A.runB, wantsJog ? clamp((moveLen - 0.52) / 0.48, 0, 1) : 0, 7.2, dt);
+
+  const strideFreq = G.crouch ? 6.8 : (effAds ? 7.5 : (9.8 + A.runB * 2.1));
   A.walkC += dt * strideFreq * A.moveB;
-  const bobScale = A.moveB * (1 - A.adsB * 0.82);
-  const bobX = Math.sin(A.walkC * 0.5) * 0.0055 * bobScale;
+  const bobScale = A.moveB * (1 - A.adsB * 0.80);
   const stepRaw = Math.sin(A.walkC);
-  const bobY = -Math.abs(stepRaw) * 0.0065 * bobScale + Math.sin(A.walkC * 2) * 0.0012 * bobScale;
-  const bobZ = -Math.abs(Math.cos(A.walkC * 0.5)) * 0.0038 * bobScale * (0.4 + Math.abs(forwardInput) * 0.6);
-  const bobRoll = Math.cos(A.walkC * 0.5) * 0.55 * bobScale;
+  const bobX = Math.sin(A.walkC * 0.5) * (0.0155 + A.runB * 0.0085) * bobScale;
+  const bobY = (-Math.abs(stepRaw) * (0.0160 + A.runB * 0.0095) + Math.sin(A.walkC * 2) * 0.0034) * bobScale;
+  const bobZ = -Math.abs(Math.cos(A.walkC * 0.5)) * (0.0110 + A.runB * 0.0065) * bobScale * (0.45 + Math.abs(forwardInput) * 0.55);
+  const bobPitch = (Math.sin(A.walkC * 2) * 1.45 - Math.abs(stepRaw) * (1.85 + A.runB * 1.1)) * bobScale;
+  const bobYaw = Math.sin(A.walkC * 0.5) * (1.85 + A.runB * 1.55) * bobScale;
+  const bobRoll = Math.cos(A.walkC * 0.5) * (2.65 + A.runB * 2.25) * bobScale;
 
-  // Subtle organic 3-frequency human breathing drift
-  const brScale = effAds ? (G.crouch ? 0.12 : 0.20) : 0.75;
-  const breatheX = (Math.sin(A.idleT * 0.83) * 0.65 + Math.sin(A.idleT * 1.71 + 1.2) * 0.35) * 0.0014 * brScale;
-  const breatheY = (Math.cos(A.idleT * 1.32) * 0.7 + Math.sin(A.idleT * 2.13 + 0.6) * 0.3) * 0.0020 * brScale;
-  const breatheR = Math.sin(A.idleT * 0.67 + 0.4) * 0.28 * brScale;
+  const brScale = effAds ? (G.crouch ? 0.16 : 0.26) : 1.10;
+  const breatheX = (Math.sin(A.idleT * 0.92) * 0.65 + Math.sin(A.idleT * 1.88 + 1.2) * 0.35) * 0.0028 * brScale;
+  const breatheY = (Math.cos(A.idleT * 1.44) * 0.7 + Math.sin(A.idleT * 2.31 + 0.6) * 0.3) * 0.0038 * brScale;
+  const breatheR = (Math.sin(A.idleT * 0.74 + 0.4) * 0.7 + Math.cos(A.idleT * 1.62) * 0.3) * 0.68 * brScale;
+  const breatheYaw = Math.sin(A.idleT * 0.61 + 1.1) * 0.48 * brScale;
 
-  // Critically-damped crisp shoulder recoil (punches back firmly and returns cleanly!)
-  springStep(A.spKickZ, 0, 240, 30.5, dt);
-  springStep(A.spKickP, 0, 220, 29.0, dt);
-  springStep(A.spKickY, 0, 210, 28.5, dt);
-  springStep(A.spKickR, 0, 210, 28.5, dt);
-  A.braceT = expDecay(A.braceT, 0, 5.2, dt);
-  springStep(A.spCamBack, 0, A.spCamBack[1]>0 ? 150 : 220, A.spCamBack[1]>0 ? 24.0 : 29.5, dt);
-  A.camPushZ = clamp(A.spCamBack[0], 0, 0.036);
-  springStep(A.spCamImpP, 0, 185, 27.0, dt);
-  springStep(A.spCamImpY, 0, 180, 26.8, dt);
-  springStep(A.spCamImpR, 0, 175, 26.4, dt);
+  springStep(A.spKickZ, 0, 205, 19.5, dt);
+  springStep(A.spKickP, 0, 190, 18.8, dt);
+  springStep(A.spKickY, 0, 178, 18.2, dt);
+  springStep(A.spKickR, 0, 182, 18.4, dt);
+  A.braceT = expDecay(A.braceT, 0, 5.0, dt);
+  springStep(A.spCamBack, 0, A.spCamBack[1]>0 ? 140 : 195, A.spCamBack[1]>0 ? 19.5 : 24.0, dt);
+  A.camPushZ = clamp(A.spCamBack[0], 0, 0.068);
+  springStep(A.spCamImpP, 0, 165, 19.0, dt);
+  springStep(A.spCamImpY, 0, 160, 18.6, dt);
+  springStep(A.spCamImpR, 0, 152, 18.0, dt);
 
   A.boltC = expDecay(A.boltC, 0, 22, dt); A.trigPull = expDecay(A.trigPull, 0, 26, dt);
-  A.shakeE = expDecay(A.shakeE, 0, A.reloading ? 32.0 : 12.5, dt); A.fovOff = expDecay(A.fovOff, 0, 14.0, dt);
-  A.hsZoom = expDecay(A.hsZoom, 0, 8.5, dt); A.autoZoom = 0;
+  A.shakeE = expDecay(A.shakeE, 0, A.reloading ? 34.0 : 10.5, dt); A.fovOff = expDecay(A.fovOff, 0, 12.5, dt);
+  A.hsZoom = expDecay(A.hsZoom, 0, 8.2, dt); A.autoZoom = 0;
 
-  A.camP = expDecay(A.camP, A.recP, 24, dt) + A.spCamImpP[0];
-  A.camY = expDecay(A.camY, A.recY, 24, dt) + A.spCamImpY[0];
-  A.recP = expDecay(A.recP, 0, 7.2, dt); A.recY = expDecay(A.recY, 0, 8.4, dt);
+  A.camP = expDecay(A.camP, A.recP, 24, dt) + A.spCamImpP[0] - Math.abs(stepRaw) * (0.42 + A.runB * 0.25) * A.moveB * (1 - A.adsB * 0.78);
+  A.camY = expDecay(A.camY, A.recY, 24, dt) + A.spCamImpY[0] + Math.sin(A.walkC * 0.5) * 0.22 * A.moveB * (1 - A.adsB * 0.78);
+  A.recP = expDecay(A.recP, 0, 6.4, dt); A.recY = expDecay(A.recY, 0, 7.6, dt);
 
   const shakeMul = A.reloading ? 0.0 : 1.0;
-  const shX = Math.sin(A.shakePh * 1.13) * A.shakeE * 0.0045 * shakeMul;
-  const shY = Math.cos(A.shakePh * 1.37) * A.shakeE * 0.0050 * shakeMul;
-  const camBobY = (-Math.abs(stepRaw) * 0.008 + Math.sin(A.walkC * 2) * 0.0014) * A.moveB * (1 - A.adsB * 0.72);
-  const camBobR = Math.cos(A.walkC * 0.5) * 0.20 * A.moveB * (1 - A.adsB * 0.75);
-  A.shakeX = shX + bobX * 0.22;
-  A.shakeY = shY + camBobY + A.spCrouchDip[0] * 0.045;
-  A.roll = A.spStrafeRoll[0] * 0.35 + camBobR + A.spCamImpR[0];
+  const shX = Math.sin(A.shakePh * 1.13) * A.shakeE * 0.0085 * shakeMul;
+  const shY = Math.cos(A.shakePh * 1.37) * A.shakeE * 0.0095 * shakeMul;
+  const camBobX = Math.sin(A.walkC * 0.5) * 0.013 * A.moveB * (1 - A.adsB * 0.74);
+  const camBobY = (-Math.abs(stepRaw) * (0.022 + A.runB * 0.008) + Math.sin(A.walkC * 2) * 0.0042) * A.moveB * (1 - A.adsB * 0.72);
+  const camBobR = Math.cos(A.walkC * 0.5) * (0.76 + A.runB * 0.45) * A.moveB * (1 - A.adsB * 0.74);
+  A.shakeX = shX + camBobX;
+  A.shakeY = shY + camBobY + A.spCrouchDip[0] * 0.068;
+  A.roll = A.spStrafeRoll[0] * 0.46 + camBobR + A.spCamImpR[0];
 
   let bx=0,by=0,bz=0,brx=0,bry=0,brz=0;
   if (G.weapon==='M4A1') {
     if (titleMode) {
-      bx=0.09+Math.sin(A.idleT*0.42)*0.015; by=-0.118+Math.cos(A.idleT*0.58)*0.007; bz=-0.32;
-      brx=3+Math.sin(A.idleT*0.38)*1.2; bry=-14+Math.cos(A.idleT*0.32)*4.5; brz=-8;
+      bx=0.09+Math.sin(A.idleT*0.42)*0.018; by=-0.118+Math.cos(A.idleT*0.58)*0.009; bz=-0.32;
+      brx=3+Math.sin(A.idleT*0.38)*1.5; bry=-14+Math.cos(A.idleT*0.32)*5.2; brz=-8;
     } else {
       const moveTuck = A.moveB * (1 - A.adsB);
-      const crouchCant = A.crouchB * (1 - A.adsB) * 3.5;
-      bx = lerp(0.118, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.008;
-      by = lerp(-0.118, -0.080, A.adsB) - moveTuck * 0.005 + adsArc * 0.007;
-      bz = lerp(-0.295, -0.190, A.adsB) - moveTuck * 0.010;
-      brx = -1.5 * (1 - A.adsB) - moveTuck * 1.4;
-      bry = lerp(4.5, 0, A.adsB) + moveTuck * 1.6 + adsArc * 2.5;
-      brz = lerp(7.5, 0, A.adsB) + moveTuck * 2.2 + crouchCant + bobRoll + A.spStrafeRoll[0] * 1.15 - adsArc * 5.0;
+      const crouchCant = A.crouchB * (1 - A.adsB) * 5.0;
+      bx = lerp(0.118, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.010 - A.runB * 0.024 - adsArc * 0.016;
+      by = lerp(-0.118, -0.080, A.adsB) - moveTuck * 0.007 - A.runB * 0.015 + adsArc * 0.014;
+      bz = lerp(-0.295, -0.190, A.adsB) - moveTuck * 0.012 + A.runB * 0.015;
+      brx = -1.5 * (1 - A.adsB) - moveTuck * 1.6 - A.runB * 5.5 + adsArc * 1.5;
+      bry = lerp(4.5, 0, A.adsB) + moveTuck * 1.8 + A.runB * 12.5 + adsArc * 5.0;
+      brz = lerp(7.5, 0, A.adsB) + moveTuck * 2.5 + A.runB * 13.0 + crouchCant + A.spStrafeRoll[0] * 1.35 - adsArc * 8.5;
     }
   } else if (G.weapon==='USPS') {
     const moveTuck = A.moveB * (1 - A.adsB);
-    bx = lerp(0.115, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.006;
-    by = lerp(-0.105, -0.044, A.adsB) - moveTuck * 0.004 + adsArc * 0.005;
-    bz = lerp(-0.290, -0.252, A.adsB) - moveTuck * 0.008;
-    bry = lerp(3.5, 0, A.adsB) + moveTuck * 1.2 + adsArc * 2.0;
-    brz = lerp(5.5, 0, A.adsB) + moveTuck * 1.8 + bobRoll * 0.85 + A.spStrafeRoll[0] * 1.10 - adsArc * 4.0;
+    bx = lerp(0.115, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.008 - A.runB * 0.018 - adsArc * 0.012;
+    by = lerp(-0.105, -0.044, A.adsB) - moveTuck * 0.006 - A.runB * 0.012 + adsArc * 0.010;
+    bz = lerp(-0.290, -0.252, A.adsB) - moveTuck * 0.010 + A.runB * 0.010;
+    brx = -A.runB * 4.0;
+    bry = lerp(3.5, 0, A.adsB) + moveTuck * 1.5 + A.runB * 9.5 + adsArc * 4.0;
+    brz = lerp(5.5, 0, A.adsB) + moveTuck * 2.0 + A.runB * 9.0 + A.spStrafeRoll[0] * 1.25 - adsArc * 7.0;
   } else {
-    bx = 0.185 + A.spStrafeX[0]; by = -0.125; bz = -0.305;
-    brx = 12; bry = 22; brz = -16 + bobRoll * 1.0 + A.spStrafeRoll[0] * 1.2;
+    bx = 0.185 + A.spStrafeX[0] - A.runB * 0.016; by = -0.125 - A.runB * 0.012; bz = -0.305 + A.runB * 0.014;
+    brx = 12 - A.runB * 8; bry = 22 + A.runB * 10; brz = -16 + A.spStrafeRoll[0] * 1.4;
   }
 
   A.magX=A.magY=A.magZ=A.magRX=A.magRY=A.magRZ=0;
@@ -2379,9 +2871,15 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   A.slideZ = (G.weapon==='USPS' && A.slideLocked) ? 0.050 : A.boltC * 0.048;
   A.handleZ = 0;
   A.dustOpen = (G.weapon==='M4A1' && A.m4Dust) ? 1 : 0;
-  A.lhX=A.lhY=A.lhZ=A.lhRX=A.lhRY=A.lhRZ=0; A.suppZ=0; A.suppRZ=0; A.suppVis=A.m4Supp;
+  const kickAmt = clamp(A.spKickZ[0], 0, 0.08);
+  A.lhX = bobX * 0.22;
+  A.lhY = -kickAmt * 0.12 + bobY * 0.25;
+  A.lhZ = kickAmt * 0.24;
+  A.lhRX = -kickAmt * 180 + A.runB * 4;
+  A.lhRY = bobYaw * 0.4;
+  A.lhRZ = -kickAmt * 140 + bobRoll * 0.6;
+  A.suppZ=0; A.suppRZ=0; A.suppVis=A.m4Supp;
 
-  // Smooth Catmull-Rom Spline Reloads (with bolt-catch slap & overhand slide rack!)
   if (A.reloading) {
     A.relT += dt; const t = clamp(A.relT / A.relDur, 0, 1); A.relProg = t;
     tmpC[0] = 0; tmpC[1] = 0;
@@ -2389,29 +2887,29 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
       if (A.relEmpty) {
         samplePose7(M4_EMP_WEAPON, t, tmpW); samplePose7(M4_EMP_MAG, t, tmpM); samplePose7(M4_EMP_HAND, t, tmpH);
         tmpC[0] = tmpW[5] * 0.022; tmpC[1] = 0;
-        if (t >= 0.15 && !A.relS1) { A.relS1 = true; sound.playMagOut(); A.spKickP[1]+=14; A.spKickZ[1]-=0.12; }
-        if (t >= 0.56 && !A.relS2) { A.relS2 = true; sound.playMagIn(); A.spKickP[1]-=38; A.spKickZ[1]-=0.28; A.spKickR[1]+=20; }
+        if (t >= 0.15 && !A.relS1) { A.relS1 = true; sound.playMagOut(); A.spKickP[1]+=18; A.spKickZ[1]-=0.14; }
+        if (t >= 0.56 && !A.relS2) { A.relS2 = true; sound.playMagIn(); A.spKickP[1]-=44; A.spKickZ[1]-=0.32; A.spKickR[1]+=24; }
         if (t >= 0.74 && t <= 0.83) { A.boltCatch = bellCurve((t - 0.74) / 0.09) * 1.15; }
-        if (t >= 0.76 && !A.relS3) { A.relS3 = true; A.boltLocked=false; A.boltC=0.85; sound.playBolt(); A.spKickZ[1]+=0.52; A.spKickP[1]+=34; A.spKickR[1]-=26; }
+        if (t >= 0.76 && !A.relS3) { A.relS3 = true; A.boltLocked=false; A.boltC=0.85; sound.playBolt(); A.spKickZ[1]+=0.62; A.spKickP[1]+=38; A.spKickR[1]-=30; }
       } else {
         samplePose7(M4_TAC_WEAPON, t, tmpW); samplePose7(M4_TAC_MAG, t, tmpM); samplePose7(M4_TAC_HAND, t, tmpH);
         tmpC[0] = tmpW[5] * 0.022; tmpC[1] = 0;
-        if (t >= 0.18 && !A.relS1) { A.relS1 = true; sound.playMagOut(); A.spKickP[1]+=14; A.spKickZ[1]-=0.12; }
-        if (t >= 0.68 && !A.relS2) { A.relS2 = true; sound.playMagIn(); A.spKickP[1]-=36; A.spKickZ[1]-=0.26; A.spKickR[1]+=18; }
+        if (t >= 0.18 && !A.relS1) { A.relS1 = true; sound.playMagOut(); A.spKickP[1]+=18; A.spKickZ[1]-=0.14; }
+        if (t >= 0.68 && !A.relS2) { A.relS2 = true; sound.playMagIn(); A.spKickP[1]-=42; A.spKickZ[1]-=0.30; A.spKickR[1]+=22; }
       }
     } else if (G.weapon === 'USPS') {
       if (A.relEmpty) {
         samplePose7(USP_EMP_WEAPON, t, tmpW); samplePose7(USP_EMP_MAG, t, tmpM); samplePose7(USP_EMP_HAND, t, tmpH);
         tmpC[0] = tmpW[5] * -0.020; tmpC[1] = 0;
-        if (t >= 0.12 && !A.relS1) { A.relS1 = true; sound.playMagOut(); A.spKickP[1]+=12; }
-        if (t >= 0.52 && !A.relS2) { A.relS2 = true; sound.playMagIn(); A.spKickP[1]-=34; A.spKickZ[1]-=0.20; }
+        if (t >= 0.12 && !A.relS1) { A.relS1 = true; sound.playMagOut(); A.spKickP[1]+=15; }
+        if (t >= 0.52 && !A.relS2) { A.relS2 = true; sound.playMagIn(); A.spKickP[1]-=38; A.spKickZ[1]-=0.24; }
         if (t >= 0.66 && t <= 0.77) { A.slideZ = 0.050 + clamp((t - 0.66) / 0.11, 0, 1) * 0.022; }
-        if (t >= 0.77 && !A.relS3) { A.relS3 = true; A.slideLocked=false; A.boltC=0.65; sound.playBolt(); A.spKickZ[1]+=0.34; A.spKickP[1]+=22; A.spKickR[1]-=18; }
+        if (t >= 0.77 && !A.relS3) { A.relS3 = true; A.slideLocked=false; A.boltC=0.65; sound.playBolt(); A.spKickZ[1]+=0.42; A.spKickP[1]+=26; A.spKickR[1]-=22; }
       } else {
         samplePose7(USP_TAC_WEAPON, t, tmpW); samplePose7(USP_TAC_MAG, t, tmpM); samplePose7(USP_TAC_HAND, t, tmpH);
         tmpC[0] = tmpW[5] * -0.020; tmpC[1] = 0;
-        if (t >= 0.14 && !A.relS1) { A.relS1 = true; sound.playMagOut(); A.spKickP[1]+=12; }
-        if (t >= 0.64 && !A.relS2) { A.relS2 = true; sound.playMagIn(); A.spKickP[1]-=32; A.spKickZ[1]-=0.18; }
+        if (t >= 0.14 && !A.relS1) { A.relS1 = true; sound.playMagOut(); A.spKickP[1]+=15; }
+        if (t >= 0.64 && !A.relS2) { A.relS2 = true; sound.playMagIn(); A.spKickP[1]-=36; A.spKickZ[1]-=0.22; }
       }
     }
     bx += tmpW[0]; by += tmpW[1]; bz += tmpW[2]; brx += tmpW[3]; bry += tmpW[4]; brz += tmpW[5];
@@ -2436,13 +2934,13 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
         A.swPh = 1; A.swT = 0; G.weapon = A.swTarget; A.swTarget = null;
         A.dustOpen = (G.weapon === 'M4A1' && A.m4Dust) ? 1 : 0;
         syncEmptyState(G.weapon, G.mag[G.weapon]);
-        A.spCamImpP[1] += 10;
+        A.spCamImpP[1] += 12;
       }
     } else {
       const raw = clamp(A.swT / 0.38, 0, 1), p = easeOutCubic(raw);
-      const settle = Math.sin(raw * Math.PI) * (1 - raw) * 0.022, inv = 1 - p;
+      const settle = Math.sin(raw * Math.PI) * (1 - raw) * 0.028, inv = 1 - p;
       bx -= inv * 0.04; by -= inv * 0.32 - settle; bz += inv * 0.08;
-      brx -= inv * 34 + settle * 120;
+      brx -= inv * 34 + settle * 130;
       brz += inv * (G.weapon === 'KARAMBIT' ? 360 : 24);
       if (raw >= 1) A.switching = false;
     }
@@ -2453,7 +2951,7 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
     const tl = smoothstep(t * 3.8) * smoothstep((1 - t) * 3.8);
     bx -= tl*0.068; by += tl*0.018; bz += tl*0.036; brx += tl*11; bry -= tl*30; brz += tl*26; A.roll += tl*1.6;
     A.lhX += tl*0.028; A.lhY += tl*0.062; A.lhZ -= tl*0.275; A.lhRZ += Math.sin(t*Math.PI*4)*24*tl;
-    if (t >= 0.5 && !A.supSwap) { A.m4Supp = A.supTarget; A.supSwap = true; sound.playBolt(); A.spKickZ[1] += 0.30; A.spKickR[1] -= 18; }
+    if (t >= 0.5 && !A.supSwap) { A.m4Supp = A.supTarget; A.supSwap = true; sound.playBolt(); A.spKickZ[1] += 0.36; A.spKickR[1] -= 22; }
     A.suppVis = A.m4Supp || (t > 0.24 && A.supTarget);
     const sl = A.supTarget ? (1 - clamp((t - 0.22)/0.56, 0, 1)) : clamp((t - 0.14)/0.68, 0, 1);
     A.suppZ = -sl*0.14; A.suppRZ = t*540;
@@ -2482,16 +2980,16 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   }
 
   const sc = 1 - A.adsB * 0.78;
-  const sx = clamp(A.spSwayX[0], -0.022, 0.022);
-  const sy = clamp(A.spSwayY[0], -0.016, 0.016);
-  const braceLeanZ = -A.braceT * 0.005;
-  const braceLeanP = -A.braceT * 0.85;
-  A.px = bx + bobX + breatheX + sx * 0.72 * sc;
-  A.py = by + bobY + breatheY + sy * 0.58 * sc + A.spCrouchDip[0] * 0.014 + A.spKickZ[0] * 0.014 + A.spKickP[0] * 0.00045;
+  const sx = clamp(A.spSwayX[0], -0.044, 0.044);
+  const sy = clamp(A.spSwayY[0], -0.034, 0.034);
+  const braceLeanZ = -A.braceT * 0.008;
+  const braceLeanP = -A.braceT * 1.45;
+  A.px = bx + bobX + breatheX + sx * 0.85 * sc;
+  A.py = by + bobY + breatheY + sy * 0.68 * sc + A.spCrouchDip[0] * 0.022 + A.spKickZ[0] * 0.018 + A.spKickP[0] * 0.00055;
   A.pz = bz + bobZ + A.spKickZ[0] + braceLeanZ;
-  A.rx = brx + A.spKickP[0] + braceLeanP + sy * 48 * sc + breatheR * 0.30;
-  A.ry = bry + A.spKickY[0] + sx * -60 * sc;
-  A.rz = brz + A.spKickR[0] + breatheR + sx * 145 * (1 - A.adsB * 0.62);
+  A.rx = brx + bobPitch + A.spKickP[0] + braceLeanP + sy * 78 * sc + breatheR * 0.42;
+  A.ry = bry + bobYaw + A.spKickY[0] + sx * -105 * sc + breatheYaw;
+  A.rz = brz + bobRoll + A.spKickR[0] + breatheR + sx * 220 * (1 - A.adsB * 0.65);
 }
 
 // === RENDER LOOP ===
@@ -2550,8 +3048,8 @@ function onLookDelta(dx, dy) {
   const sc = 0.22 * G.sens * (G.ads ? 0.55 : 1.0);
   G.yaw += cdx * sc;
   G.pitch = clamp(G.pitch - cdy * sc, -55, 65);
-  A.spSwayX[1] = clamp(A.spSwayX[1] - cdx * sc * 0.042, -0.22, 0.22);
-  A.spSwayY[1] = clamp(A.spSwayY[1] + cdy * sc * 0.032, -0.16, 0.16);
+  A.spSwayX[1] = clamp(A.spSwayX[1] - cdx * sc * 0.068, -0.44, 0.44);
+  A.spSwayY[1] = clamp(A.spSwayY[1] + cdy * sc * 0.052, -0.34, 0.34);
 }
 
 let lookStartLeft = false;
@@ -2600,6 +3098,7 @@ document.addEventListener('mousemove', (e) => {
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (G.phase !== 'PLAYING') return;
+  if (e.code === 'Tab') { e.preventDefault(); if (G.isOnline) { NET.updateScoreboard(); document.getElementById('scoreboardOverlay').style.display = 'flex'; } return; }
   if (e.code === 'KeyR') triggerReload();
   if (e.code === 'Digit1') switchWeapon('M4A1');
   if (e.code === 'Digit2') switchWeapon('USPS');
@@ -2610,7 +3109,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyB' && G.weapon==='M4A1') { G.fireMode = G.fireMode==='AUTO'?'BURST':(G.fireMode==='BURST'?'SEMI':'AUTO'); sound.playDry(); }
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { if (G.focus || G.focusE>0.15) G.focus = !G.focus; }
 });
-window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'Tab' && G.isOnline) document.getElementById('scoreboardOverlay').style.display = 'none';
+});
 
 const joyEl = document.getElementById('joystick'), joyThumb = document.getElementById('joyThumb');
 let joyId = null, joyCX = 0, joyCY = 0;
@@ -2719,12 +3221,56 @@ document.getElementById('focusBtn').onclick = () => { if (G.focus || G.focusE>0.
 document.getElementById('btnFs').onclick = () => toggleFullscreen();
 document.getElementById('btnTitleFs').onclick = () => toggleFullscreen();
 document.getElementById('btnMute').onclick = () => { sound.muted = !sound.muted; document.getElementById('btnMute').textContent = sound.muted?'🔇':'🔊'; };
-document.getElementById('btnPause').onclick = () => { G.phase='PAUSED'; G.firing=false; document.getElementById('pauseOverlay').style.display='flex'; };
+document.getElementById('btnPause').onclick = () => {
+  G.phase='PAUSED'; G.firing=false;
+  document.getElementById('btnRestart').style.display = G.isOnline ? 'none' : 'block';
+  document.getElementById('btnLeaveRoom').style.display = G.isOnline ? 'block' : 'none';
+  document.getElementById('pauseOverlay').style.display='flex';
+  syncHud();
+};
 document.getElementById('btnResume').onclick = () => { enterFullscreen(); G.phase='PLAYING'; document.getElementById('pauseOverlay').style.display='none'; };
 document.getElementById('btnRestart').onclick = () => startGame();
+document.getElementById('btnLeaveRoom').onclick = () => leaveOnlineMatch();
 document.getElementById('btnGoRestart').onclick = () => startGame();
 document.getElementById('btnPlay').onclick = () => startGame();
 document.getElementById('sensSlider').oninput = (e) => { G.sens = +e.target.value; document.getElementById('sensVal').textContent = G.sens.toFixed(1); };
+
+// Online UI Bindings
+const callsignEl = document.getElementById('inCallsign');
+callsignEl.value = NET.callsign;
+callsignEl.oninput = (e) => { NET.callsign = (e.target.value || 'OP').toUpperCase().slice(0, 12); localStorage.setItem('bs_callsign', NET.callsign); };
+let lobbyMode = 'PVP';
+document.getElementById('btnOnline').onclick = () => {
+  sound.init();
+  document.getElementById('onlineOverlay').style.display = 'flex';
+  NET.renderLobby();
+};
+document.getElementById('btnOnlineClose').onclick = () => { document.getElementById('onlineOverlay').style.display = 'none'; };
+document.getElementById('btnModePvp').onclick = () => {
+  lobbyMode = 'PVP';
+  document.getElementById('btnModePvp').classList.add('active');
+  document.getElementById('btnModeCoop').classList.remove('active');
+};
+document.getElementById('btnModeCoop').onclick = () => {
+  lobbyMode = 'COOP';
+  document.getElementById('btnModeCoop').classList.add('active');
+  document.getElementById('btnModePvp').classList.remove('active');
+};
+document.getElementById('btnCreateRoom').onclick = () => NET.createRoom(lobbyMode);
+document.getElementById('btnJoinRoom').onclick = () => NET.joinRoom(document.getElementById('inRoomCode').value);
+document.getElementById('btnCopyCode').onclick = () => {
+  navigator.clipboard?.writeText(NET.roomCode).catch(() => {});
+  NET.setStatus('Copied room code: ' + NET.roomCode);
+};
+document.getElementById('btnLeaveLobby').onclick = () => { NET.leave(); NET.setStatus('Left room.'); };
+document.getElementById('btnDeployMatch').onclick = () => NET.deployMatch();
+document.getElementById('opsChip').onclick = () => {
+  if (!G.isOnline) return;
+  NET.updateScoreboard();
+  const sb = document.getElementById('scoreboardOverlay');
+  sb.style.display = sb.style.display === 'flex' ? 'none' : 'flex';
+};
+document.getElementById('btnCloseScoreboard').onclick = () => { document.getElementById('scoreboardOverlay').style.display = 'none'; };
 
 if (G.best > 0) { document.getElementById('bestPill').style.display='inline-block'; document.getElementById('bestVal').textContent=G.best; }
 
@@ -2754,20 +3300,34 @@ function tick(now) {
       updatePools(dt * 0.35);
     }
   } else if (G.phase === 'PLAYING') {
-    if (G.focus) { G.focusE = Math.max(0, G.focusE - dt*0.24); if (G.focusE <= 0.01) G.focus = false; }
-    else G.focusE = Math.min(1, G.focusE + dt*0.14);
-    const ts = G.focus ? 0.36 : 1.0, simDt = dt * ts;
-    sound.slowMo = G.focus ? 0.58 : 1.0;
+    if (G.isOnline && G.onlineHpProt > 0) G.onlineHpProt = Math.max(0, G.onlineHpProt - dt);
+    if (G.isOnline && G.onlineRespawnT > 0) {
+      G.onlineRespawnT -= dt;
+      if (G.onlineRespawnT <= 0) {
+        G.onlineRespawnT = 0; G.hp = 100; G.onlineHpProt = 1.6; G.damageFlash = 0;
+        const me = NET.roster.find(r => r.id === NET.selfId);
+        applyOnlineSpawn(((me ? me.spawnIdx : 0) + G.onlineDeaths) % ONLINE_SPAWNS.length);
+        G.mag.M4A1 = WEAPONS.M4A1.mag; G.mag.USPS = WEAPONS.USPS.mag;
+        G.kfText = 'DEPLOYED'; G.kfA = 1.5;
+      }
+    }
+
+    const activeFocus = G.focus && !G.isOnline;
+    if (activeFocus) { G.focusE = Math.max(0, G.focusE - dt*0.24); if (G.focusE <= 0.01) G.focus = false; }
+    else { if (G.isOnline) G.focus = false; G.focusE = Math.min(1, G.focusE + dt*0.14); }
+    const ts = activeFocus ? 0.36 : 1.0, simDt = dt * ts;
+    sound.slowMo = activeFocus ? 0.58 : 1.0;
 
     G.timeSinceHit += dt;
     G.damageFlash = Math.max(0, G.damageFlash - dt * 1.9);
-    if (G.timeSinceHit > 3.6 && G.hp < 100) G.hp = Math.min(100, G.hp + dt * 10);
+    if (G.timeSinceHit > 3.6 && G.hp > 0 && G.hp < 100) G.hp = Math.min(100, G.hp + dt * 10);
 
-    let mx = G.moveX + (keys.KeyD?1:0) - (keys.KeyA?1:0);
-    let my = G.moveY + (keys.KeyW?1:0) - (keys.KeyS?1:0);
+    const canAct = !(G.isOnline && G.onlineRespawnT > 0);
+    let mx = canAct ? (G.moveX + (keys.KeyD?1:0) - (keys.KeyA?1:0)) : 0;
+    let my = canAct ? (G.moveY + (keys.KeyW?1:0) - (keys.KeyS?1:0)) : 0;
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
-    const moveDt = dt * (G.focus ? 0.65 : 1.0);
+    const moveDt = dt * (activeFocus ? 0.65 : 1.0);
     const spd = G.crouch ? 3.1 : (G.ads ? 3.4 : 5.8);
     let tVx = 0, tVz = 0;
     if (ml > 0.04) {
@@ -2791,10 +3351,10 @@ function tick(now) {
     }
     G.py = expDecay(G.py, G.crouch ? 1.08 : 1.65, 10, dt);
 
-    updateAnimator(dt * (G.focus ? 0.62 : 1.0), clamp(velSpd / 5.8, 0, 1), mx, my, false);
+    updateAnimator(dt * (activeFocus ? 0.62 : 1.0), clamp(velSpd / 5.8, 0, 1), mx, my, false);
 
-    G.cd = Math.max(0, G.cd - dt*(G.focus?0.52:1));
-    const canFire = !A.reloading && !A.switching && !A.togglingSupp && G.cd <= 0;
+    G.cd = Math.max(0, G.cd - dt*(activeFocus?0.52:1));
+    const canFire = canAct && !A.reloading && !A.switching && !A.togglingSupp && G.cd <= 0;
     if (G.weapon === 'M4A1') {
       const want = G.fireMode==='AUTO' ? G.firing : (G.fireMode==='BURST' ? (G.firePressed?(G.burst=3,true):G.burst>0) : G.firePressed);
       if (want && canFire) { fireWeapon(); if (G.fireMode==='BURST') G.burst = Math.max(0, G.burst-1); }
@@ -2809,9 +3369,28 @@ function tick(now) {
     if (G.streakT > 0) { G.streakT -= dt; if (G.streakT <= 0) G.streak = 0; }
     updateWorld(simDt, true);
     updatePools(simDt);
+    if (G.isOnline) {
+      for (const r of G.remotes) {
+        r.ph += dt * 1.9;
+        r.flash = Math.max(0, r.flash - dt*5);
+        r.muzzleFlash = Math.max(0, r.muzzleFlash - dt);
+        r.recoilKick = expDecay(r.recoilKick, 0, 14, dt);
+        const dx = r.tx - r.x, dz = r.tz - r.z, dist = Math.hypot(dx, dz);
+        r.x = expDecay(r.x, r.tx, 14, dt);
+        r.y = expDecay(r.y, r.ty, 14, dt);
+        r.z = expDecay(r.z, r.tz, 14, dt);
+        r.yaw = lerpAngleDeg(r.yaw, r.tyaw, 14 * dt);
+        r.crouch = expDecay(r.crouch, r.tcrouch, 12, dt);
+        const spdEst = dist / Math.max(dt, 0.016);
+        r.moveSpeedRatio = expDecay(r.moveSpeedRatio, clamp(spdEst / 1.4, 0, 1.15), 10, dt);
+        r.walkCycle += r.moveSpeedRatio * 8.0 * dt;
+      }
+      NET.sendPose(dt);
+    }
   }
 
   renderScene();
+  if (G.isOnline && G.phase === 'PLAYING') drawNameplates(); else clearNameplates();
   hudTimer += dt;
   if (hudTimer >= 0.05) { hudTimer = 0; syncHud(); }
 }
@@ -2838,10 +3417,15 @@ function enemyFireShot(t, dist) {
   if (Math.random() < hitChance) {
     G.hp = 0;
     G.damageFlash = 1.0; G.timeSinceHit = 0;
-    A.spSwayX[1] = clamp(A.spSwayX[1] - (Math.random()*2-1)*5.0*0.038, -0.18, 0.18);
-    A.spSwayY[1] = clamp(A.spSwayY[1] - 7.5*0.028, -0.14, 0.14);
-    G.phase = 'GAME_OVER'; G.firing = false;
-    G.kfText = 'KIA'; G.kfA = 2.0;
+    A.spSwayX[1] = clamp(A.spSwayX[1] - (Math.random()*2-1)*5.0*0.038, -0.44, 0.44);
+    A.spSwayY[1] = clamp(A.spSwayY[1] - 7.5*0.028, -0.34, 0.34);
+    if (G.isOnline) {
+      G.onlineDeaths++; G.onlineRespawnT = 2.2; G.firing = false;
+      G.kfText = 'DOWNED BY HOSTILE'; G.kfA = 2.0;
+    } else {
+      G.phase = 'GAME_OVER'; G.firing = false;
+      G.kfText = 'KIA'; G.kfA = 2.0;
+    }
   }
 }
 
@@ -3061,6 +3645,93 @@ function drawEnemyAgent(t) {
   matMul(chM, torsoM, locM); drawPbr(ENEMY_RIFLE, chM, vpM);
 }
 
+function computeRemotePose(r, out) {
+  const crouchFlex = r.crouch * 52;
+  const walkScale = clamp(r.moveSpeedRatio * (1 - r.crouch * 0.35), 0, 1.1);
+  const sRad = r.walkCycle, stanceSplit = (1 - clamp(walkScale, 0, 1)) * (7 + r.crouch * 4);
+  const swingL = Math.sin(sRad) * (24 - r.crouch * 8) * walkScale + stanceSplit;
+  const swingR = -Math.sin(sRad) * (24 - r.crouch * 8) * walkScale - stanceSplit;
+  const thighL = -crouchFlex - 5 + swingL, thighR = -crouchFlex - 5 + swingR;
+  const kneeL = crouchFlex * 1.82 + 10 + Math.max(0, -Math.cos(sRad)) * 28 * walkScale;
+  const kneeR = crouchFlex * 1.82 + 10 + Math.max(0, Math.cos(sRad)) * 28 * walkScale;
+  const hL = Math.cos(thighL * DEG) + Math.cos((thighL + kneeL) * DEG);
+  const hR = Math.cos(thighR * DEG) + Math.cos((thighR + kneeR) * DEG);
+  const breath = Math.sin(r.ph) * 1.2;
+  out[0] = clamp(0.44 * Math.max(hL, hR), 0.42, 0.87);
+  out[1] = 8 * 0.65 + r.crouch * 11 + 3 - r.recoilKick * 5 + breath * 0.6;
+  out[2] = thighL; out[3] = kneeL; out[4] = thighR; out[5] = kneeR;
+}
+function drawRemoteAgent(r) {
+  computeRemotePose(r, poseOut);
+  const hipY = poseOut[0], torsoPitch = poseOut[1];
+  matIdentity(modM); matTranslate(modM, r.x, 0, r.z); matRotateY(modM, 180 - r.yaw);
+  matIdentity(locM); matTranslate(locM, 0, hipY, 0); matRotateZ(locM, r.lean); matRotateX(locM, torsoPitch); matTranslate(locM, 0, -0.88, 0);
+  matMul(torsoM, modM, locM);
+  const fl = r.flash * 1.1;
+  drawPbr(ENEMY_TORSO, torsoM, vpM, fl);
+  drawPbr(REMOTE_VEST, torsoM, vpM, fl);
+
+  matIdentity(locM); matTranslate(locM, 0, 1.48, 0);
+  matRotateX(locM, -torsoPitch * 0.72 - r.pitch * 0.45);
+  matRotateZ(locM, -r.lean * 0.56);
+  matTranslate(locM, 0, -1.48, 0);
+  matMul(chM, torsoM, locM);
+  drawPbr(ENEMY_HEAD, chM, vpM, fl);
+  drawPbr(REMOTE_CAP, chM, vpM, fl);
+
+  matIdentity(locM); matTranslate(locM, -0.105, hipY, 0); matRotateX(locM, poseOut[2]); matMul(chM, modM, locM); drawPbr(ENEMY_THIGH, chM, vpM, fl);
+  matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[3]); matMul(locM, chM, kneeM); drawPbr(ENEMY_SHIN, locM, vpM, fl);
+  matIdentity(locM); matTranslate(locM, 0.105, hipY, 0); matRotateX(locM, poseOut[4]); matMul(chM, modM, locM); drawPbr(ENEMY_THIGH, chM, vpM, fl);
+  matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[5]); matMul(locM, chM, kneeM); drawPbr(ENEMY_SHIN, locM, vpM, fl);
+
+  const breathArm = Math.sin(r.ph) * 1.4;
+  const armAim = -50 - torsoPitch * 0.75 - r.pitch * 0.75 - r.recoilKick * 8 + breathArm;
+  matIdentity(locM); matTranslate(locM, -0.24, 1.38, 0.02 - r.recoilKick * 0.028); matRotateX(locM, armAim);
+  matMul(chM, torsoM, locM); drawPbr(ENEMY_ARM_L, chM, vpM, fl);
+  matIdentity(locM); matTranslate(locM, 0.24, 1.38, 0.02 - r.recoilKick * 0.028); matRotateX(locM, armAim);
+  matMul(chM, torsoM, locM); drawPbr(ENEMY_ARM_R, chM, vpM, fl);
+  matIdentity(locM); matTranslate(locM, 0.14, 1.33, 0.16 - r.recoilKick * 0.036);
+  matRotateX(locM, -torsoPitch * 0.78 - r.pitch * 0.72 - r.recoilKick * 7 + breathArm);
+  matMul(chM, torsoM, locM); drawPbr(ENEMY_RIFLE, chM, vpM);
+}
+
+const npCanvas = document.getElementById('nameplateCanvas');
+const npCtx = npCanvas.getContext('2d');
+function clearNameplates() {
+  if (npCtx && npCanvas.width > 0 && npCanvas.height > 0) npCtx.clearRect(0, 0, npCanvas.width, npCanvas.height);
+}
+function drawNameplates() {
+  if (!npCtx) return;
+  if (npCanvas.width !== canvas.width || npCanvas.height !== canvas.height) {
+    npCanvas.width = canvas.width; npCanvas.height = canvas.height;
+  }
+  npCtx.clearRect(0, 0, npCanvas.width, npCanvas.height);
+  if (!G.remotes.length) return;
+  const dpr = canvas.width / Math.max(1, window.innerWidth);
+  npCtx.font = `700 ${Math.round(12 * dpr)}px ui-monospace, monospace`;
+  npCtx.textAlign = 'center';
+  for (const r of G.remotes) {
+    if (!r.alive) continue;
+    const wx = r.x, wy = 1.96 - r.crouch * 0.34, wz = r.z;
+    const cw = vpM[3]*wx + vpM[7]*wy + vpM[11]*wz + vpM[15];
+    if (cw <= 0.15) continue;
+    const cx = vpM[0]*wx + vpM[4]*wy + vpM[8]*wz + vpM[12];
+    const cy = vpM[1]*wx + vpM[5]*wy + vpM[9]*wz + vpM[13];
+    const sx = (cx / cw * 0.5 + 0.5) * npCanvas.width;
+    const sy = (-cy / cw * 0.5 + 0.5) * npCanvas.height;
+    if (sx < -60 || sx > npCanvas.width + 60 || sy < -40 || sy > npCanvas.height + 40) continue;
+    const bw = 64 * dpr, bh = 5 * dpr;
+    npCtx.fillStyle = 'rgba(10, 14, 20, 0.72)';
+    npCtx.fillRect(sx - bw * 0.6, sy - 20 * dpr, bw * 1.2, 22 * dpr);
+    npCtx.fillStyle = G.onlineMode === 'COOP' ? '#39ff88' : '#56b4ff';
+    npCtx.fillText(r.callsign.toUpperCase(), sx, sy - 7 * dpr);
+    npCtx.fillStyle = 'rgba(255,255,255,0.22)';
+    npCtx.fillRect(sx - bw * 0.5, sy - 4 * dpr, bw, bh);
+    npCtx.fillStyle = G.onlineMode === 'COOP' ? '#39ff88' : '#ff3b4e';
+    npCtx.fillRect(sx - bw * 0.5, sy - 4 * dpr, bw * clamp(r.hp / 100, 0, 1), bh);
+  }
+}
+
 function renderScene() {
   const aspect = canvas.width / Math.max(1, canvas.height);
   const spec = WEAPONS[G.weapon];
@@ -3107,6 +3778,18 @@ function renderScene() {
       drawEnemyShadowLeg(t, -0.105, poseOut[0], poseOut[2], poseOut[3], 1);
       drawEnemyShadowLeg(t, 0.105, poseOut[0], poseOut[4], poseOut[5], -1);
     }
+    for (const r of G.remotes) {
+      if (!r.alive) continue;
+      computeRemotePose(r, poseOut);
+      matIdentity(modM); matTranslate(modM, r.x, 0, r.z); matRotateY(modM, 180 - r.yaw);
+      matIdentity(locM); matTranslate(locM, 0, poseOut[0], 0); matRotateZ(locM, r.lean); matRotateX(locM, poseOut[1]); matTranslate(locM, 0, -0.88, 0);
+      matMul(torsoM, modM, locM);
+      drawShadow(ENEMY_TORSO, torsoM); drawShadow(ENEMY_HEAD, torsoM);
+      matIdentity(locM); matTranslate(locM, -0.105, poseOut[0], 0); matRotateX(locM, poseOut[2]); matMul(chM, modM, locM); drawShadow(ENEMY_THIGH, chM);
+      matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[3]); matMul(locM, chM, kneeM); drawShadow(ENEMY_SHIN, locM);
+      matIdentity(locM); matTranslate(locM, 0.105, poseOut[0], 0); matRotateX(locM, poseOut[4]); matMul(chM, modM, locM); drawShadow(ENEMY_THIGH, chM);
+      matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[5]); matMul(locM, chM, kneeM); drawShadow(ENEMY_SHIN, locM);
+    }
     for (const dr of G.drums) if (dr.alive) { matIdentity(modM); matTranslate(modM, dr.x, 0, dr.z); drawShadow(DRUM_PART, modM); }
 
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -3133,6 +3816,7 @@ function renderScene() {
   matIdentity(modM);
   for (const p of envStatic) drawPbr(p, modM, vpM);
   for (const t of G.targets) drawEnemyAgent(t);
+  for (const r of G.remotes) if (r.alive) drawRemoteAgent(r);
   for (const dr of G.drums) if (dr.alive) { matIdentity(modM); matTranslate(modM, dr.x, 0, dr.z); drawPbr(DRUM_PART, modM, vpM); }
   for (const c of G.casings) if (c.a) { matIdentity(modM); matTranslate(modM, c.x, c.y, c.z); matRotateX(modM, c.rx); matRotateY(modM, c.ry); drawPbr(CASING_PART, modM, vpM); }
 
@@ -3153,6 +3837,11 @@ function renderScene() {
     const yr = t.yaw * DEG, fx = Math.sin(yr), fz = Math.cos(yr), rx = Math.cos(yr), rz = -Math.sin(yr), leanOff = -t.leanRoll * 0.011;
     matIdentity(modM); matTranslate(modM, t.x + fx*0.72 + rx*leanOff, 1.30 - t.crouch*0.34, t.z + fz*0.72 + rz*leanOff); matRotateY(modM, -G.yaw); matScale(modM, 0.42, 0.42, 1);
     matMul(mvpM, vpM, modM); drawUnlit(QUAD_MESH, mvpM, TEX.flashStar, 1, 0.78, 0.32, 0.95);
+  }
+  for (const r of G.remotes) if (r.alive && r.muzzleFlash > 0) {
+    const yr = (180 - r.yaw) * DEG, fx = Math.sin(yr), fz = Math.cos(yr);
+    matIdentity(modM); matTranslate(modM, r.x + fx*0.72, 1.30 - r.crouch*0.34, r.z + fz*0.72); matRotateY(modM, -G.yaw); matScale(modM, 0.42, 0.42, 1);
+    matMul(mvpM, vpM, modM); drawUnlit(QUAD_MESH, mvpM, TEX.flashStar, 0.45, 0.80, 1.0, 0.95);
   }
   for (const tr of G.tracers) if (tr.a) {
     const al = 1 - tr.age/tr.life, dx=tr.x1-tr.x0, dy=tr.y1-tr.y0, dz=tr.z1-tr.z0, len=Math.max(0.05,Math.hypot(dx,dy,dz)), seg=Math.min(len,4.2), p0=(tr.age/tr.life)*0.75;
@@ -3253,7 +3942,7 @@ const hudPrev = {
   hp:-1, hpRed:null, dmg:'', score:-1, wave:-1, fps:-1, streak:-1, vig:'', chHide:null, spr:'',
   hmA:'', hmCrit:null, kf:'', kfA:'', kfCol:'', ads:null, crouch:null, w:'',
   modeVis:null, mode:'', supp:null, focus:null, focusW:'', rld:null, rldOff:'',
-  mag:'', magCol:'', res:'', goVis:null
+  mag:'', magCol:'', res:'', goVis:null, roomMode:null, roomCode:'', ops:-1, respVis:null, respSec:''
 };
 const elCache = {};
 const $id = (id) => elCache[id] || (elCache[id] = document.getElementById(id));
@@ -3270,6 +3959,23 @@ function syncHud() {
   if (hudPrev.dmg !== dmgS) { hudPrev.dmg = dmgS; $id('damageVig').style.opacity = dmgS; }
   if (hudPrev.score !== G.score) { hudPrev.score = G.score; $id('hudScore').textContent = G.score; }
   if (hudPrev.wave !== G.wave) { hudPrev.wave = G.wave; $id('hudWave').textContent = G.wave; }
+  if (hudPrev.roomMode !== G.isOnline) {
+    hudPrev.roomMode = G.isOnline;
+    $id('waveChip').style.display = (!G.isOnline || G.onlineMode === 'COOP') ? 'flex' : 'none';
+    $id('roomChip').style.display = G.isOnline ? 'flex' : 'none';
+    $id('opsChip').style.display = G.isOnline ? 'flex' : 'none';
+    $id('focusBtn').style.display = G.isOnline ? 'none' : 'flex';
+  }
+  if (G.isOnline) {
+    if (hudPrev.roomCode !== G.onlineRoom) { hudPrev.roomCode = G.onlineRoom; $id('hudRoom').textContent = G.onlineRoom; }
+    if (hudPrev.ops !== G.onlineOps) { hudPrev.ops = G.onlineOps; $id('hudOps').textContent = G.onlineOps; }
+  }
+  const showResp = G.isOnline && G.onlineRespawnT > 0;
+  if (hudPrev.respVis !== showResp) { hudPrev.respVis = showResp; $id('respawnBanner').style.display = showResp ? 'block' : 'none'; }
+  if (showResp) {
+    const rs = G.onlineRespawnT.toFixed(1) + 's';
+    if (hudPrev.respSec !== rs) { hudPrev.respSec = rs; $id('respawnSec').textContent = rs; }
+  }
   if (hudPrev.fps !== fpsVal) { hudPrev.fps = fpsVal; $id('hudFps').textContent = fpsVal; }
   if (hudPrev.streak !== G.streak) {
     hudPrev.streak = G.streak;
@@ -3298,7 +4004,7 @@ function syncHud() {
   const kfA = clamp(G.kfA,0,1).toFixed(2);
   if (hudPrev.kf !== G.kfText) {
     hudPrev.kf = G.kfText; $id('killfeed').textContent = G.kfText;
-    const kfCol = (G.kfText.startsWith('HEADSHOT')||G.kfText.startsWith('CRITICAL')||G.kfText.startsWith('DETONATION')||G.kfText.startsWith('WAVE')) ? '#ffb300' : (G.kfText === 'KIA' || G.kfText === 'DOWNED' ? '#ff3b4e' : '#f0f4f8');
+    const kfCol = (G.kfText.startsWith('HEADSHOT')||G.kfText.startsWith('CRITICAL')||G.kfText.startsWith('DETONATION')||G.kfText.startsWith('WAVE')) ? '#ffb300' : (G.kfText === 'KIA' || G.kfText.startsWith('DOWNED') ? '#ff3b4e' : '#f0f4f8');
     if (hudPrev.kfCol !== kfCol) { hudPrev.kfCol = kfCol; $id('killfeed').style.color = kfCol; }
   }
   if (hudPrev.kfA !== kfA) { hudPrev.kfA = kfA; $id('killfeed').style.opacity = kfA; }

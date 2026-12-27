@@ -36,16 +36,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +60,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -61,10 +69,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,16 +98,28 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.game.GameEngine
 import com.example.game.GamePhase
 import com.example.game.HudSnapshot
 import com.example.game.TacticalSurfaceView
 import com.example.game.WeaponType
+import com.example.online.GoogleSignInButton
+import com.example.online.OnlineRepository
+import com.example.online.OnlineRoom
+import com.example.online.OnlineViewModel
+import com.example.online.RoomPlayer
+import com.example.online.UiState
+import com.example.online.attemptAutoSignIn
+import com.example.online.signOut
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BunkerSurface
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -106,6 +129,11 @@ import com.example.ui.theme.SteelBorder
 import com.example.ui.theme.SteelMuted
 import com.example.ui.theme.ThreatCrimson
 import com.example.ui.theme.TungstenWhite
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -127,6 +155,19 @@ fun GameScreen() {
     var surfaceView by remember { mutableStateOf<TacticalSurfaceView?>(null) }
     var isFullscreen by remember { mutableStateOf(true) }
     val hud by engine.hudState.collectAsStateWithLifecycle()
+
+    var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+    var showOnlineLobby by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose {
+            Firebase.auth.removeAuthStateListener(listener)
+        }
+    }
 
     val toggleFullscreen: () -> Unit = {
         val next = !isFullscreen
@@ -227,9 +268,40 @@ fun GameScreen() {
             )
         }
 
+        var activeOnlineVm by remember { mutableStateOf<OnlineViewModel?>(null) }
+        val signedInUser = currentUser
+        if (signedInUser != null && (showOnlineLobby || hud.isOnlineMatch)) {
+            key(signedInUser.uid) {
+                val onlineVm: OnlineViewModel = viewModel(
+                    key = signedInUser.uid,
+                    factory = viewModelFactory {
+                        initializer {
+                            OnlineViewModel(
+                                repository = OnlineRepository(context.applicationContext),
+                                userId = signedInUser.uid,
+                                initialDisplayName = signedInUser.displayName ?: "OPERATOR"
+                            )
+                        }
+                    }
+                )
+                activeOnlineVm = onlineVm
+                val roomState by onlineVm.roomState.collectAsStateWithLifecycle()
+                val playersState by onlineVm.playersState.collectAsStateWithLifecycle()
+                LaunchedEffect(roomState, playersState) {
+                    onlineVm.bindToEngine(engine)
+                    val activeRoom = (roomState as? UiState.Success)?.data
+                    if (activeRoom != null && activeRoom.status == "ACTIVE") {
+                        showOnlineLobby = false
+                    }
+                }
+            }
+        } else {
+            activeOnlineVm = null
+        }
+
         // Title Overlay over sunlit furnished tactical house
         AnimatedVisibility(
-            visible = hud.phase == GamePhase.TITLE,
+            visible = hud.phase == GamePhase.TITLE && !showOnlineLobby,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -239,7 +311,23 @@ fun GameScreen() {
                 isFullscreen = isFullscreen,
                 onToggleFullscreen = toggleFullscreen,
                 onDeploy = { engine.startGame() },
+                onOpenOnline = { showOnlineLobby = true },
                 onExportHtml = { exportHtmlLauncher.launch("Black_Site_3D_M4.html") }
+            )
+        }
+
+        // Online Multiplayer Gate / Lobby Modal
+        AnimatedVisibility(
+            visible = showOnlineLobby,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            OnlineOverlay(
+                user = signedInUser,
+                onlineVm = activeOnlineVm,
+                engine = engine,
+                onClose = { showOnlineLobby = false }
             )
         }
 
@@ -253,7 +341,15 @@ fun GameScreen() {
             PauseOverlay(
                 hud = hud,
                 onResume = { engine.togglePause() },
-                onRestart = { engine.startGame() },
+                onRestart = {
+                    if (hud.isOnlineMatch) activeOnlineVm?.leaveRoom(engine) else engine.startGame()
+                },
+                onLeaveOnline = if (hud.isOnlineMatch) {
+                    {
+                        activeOnlineVm?.leaveRoom(engine)
+                        showOnlineLobby = false
+                    }
+                } else null,
                 onSensitivityChange = { engine.setSensitivityValue(it) },
                 onExportHtml = { exportHtmlLauncher.launch("Black_Site_3D_M4.html") }
             )
@@ -280,6 +376,7 @@ private fun TitleOverlay(
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
     onDeploy: () -> Unit,
+    onOpenOnline: () -> Unit,
     onExportHtml: () -> Unit
 ) {
     Box(
@@ -367,6 +464,25 @@ private fun TitleOverlay(
                     )
                 }
 
+                Button(
+                    onClick = onOpenOnline,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1D4ED8),
+                        contentColor = TungstenWhite
+                    ),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .height(52.dp)
+                        .testTag("online_button")
+                ) {
+                    Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(19.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.action_online),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp)
+                    )
+                }
+
                 OutlinedButton(
                     onClick = onExportHtml,
                     shape = RoundedCornerShape(6.dp),
@@ -440,6 +556,25 @@ private fun GameplayHud(
             )
         }
 
+        // Online Respawn Countdown banner
+        if (hud.isOnlineMatch && hud.respawnTimer > 0f) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = ThreatCrimson.copy(alpha = 0.88f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = (-18).dp)
+                    .border(1.dp, TungstenWhite.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+            ) {
+                Text(
+                    text = "RESPAWNING  ${"%.1f".format(hud.respawnTimer)}s",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TungstenWhite,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                )
+            }
+        }
+
         // Top glass telemetry bar
         Row(
             modifier = Modifier
@@ -459,7 +594,12 @@ private fun GameplayHud(
                 }
                 TelemetryChip(label = stringResource(R.string.label_hp), value = "${hud.playerHp}", accent = hpColor)
                 TelemetryChip(label = stringResource(R.string.label_score), value = hud.score.toString(), accent = AmberGold)
-                TelemetryChip(label = stringResource(R.string.label_wave), value = hud.wave.toString())
+                if (hud.isOnlineMatch) {
+                    TelemetryChip(label = "ROOM", value = hud.onlineRoomCode, accent = Color(0xFF60A5FA))
+                    TelemetryChip(label = "OPS", value = "${hud.onlinePlayerCount}", accent = LaserGreen)
+                } else {
+                    TelemetryChip(label = stringResource(R.string.label_wave), value = hud.wave.toString())
+                }
                 if (hud.streak >= 2) {
                     TelemetryChip(label = stringResource(R.string.label_combo), value = "x${hud.streak}", accent = LaserGreen)
                 }
@@ -1051,6 +1191,7 @@ private fun PauseOverlay(
     hud: HudSnapshot,
     onResume: () -> Unit,
     onRestart: () -> Unit,
+    onLeaveOnline: (() -> Unit)?,
     onSensitivityChange: (Float) -> Unit,
     onExportHtml: () -> Unit
 ) {
@@ -1107,15 +1248,26 @@ private fun PauseOverlay(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Button(
-                        onClick = onRestart,
-                        colors = ButtonDefaults.buttonColors(containerColor = SteelBorder, contentColor = TungstenWhite),
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("restart_button")
-                    ) {
-                        Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_restart), style = MaterialTheme.typography.labelLarge)
+                    if (onLeaveOnline != null) {
+                        Button(
+                            onClick = onLeaveOnline,
+                            colors = ButtonDefaults.buttonColors(containerColor = ThreatCrimson, contentColor = TungstenWhite),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("leave_online_button")
+                        ) {
+                            Text(stringResource(R.string.action_leave_room), style = MaterialTheme.typography.labelLarge)
+                        }
+                    } else {
+                        Button(
+                            onClick = onRestart,
+                            colors = ButtonDefaults.buttonColors(containerColor = SteelBorder, contentColor = TungstenWhite),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("restart_button")
+                        ) {
+                            Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_restart), style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                     Button(
                         onClick = onResume,
@@ -1139,6 +1291,321 @@ private fun PauseOverlay(
                     Icon(Icons.Filled.Download, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(stringResource(R.string.action_export_html), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineOverlay(
+    user: FirebaseUser?,
+    onlineVm: OnlineViewModel?,
+    engine: GameEngine,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var authError by remember { mutableStateOf<String?>(null) }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianBg.copy(alpha = 0.84f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(16.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = BunkerSurface.copy(alpha = 0.97f),
+            modifier = Modifier
+                .widthIn(min = 320.dp, max = 520.dp)
+                .border(1.dp, SteelBorder, RoundedCornerShape(10.dp))
+                .padding(20.dp)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.Groups, contentDescription = null, tint = AmberGold, modifier = Modifier.size(22.dp))
+                        Text(
+                            text = stringResource(R.string.label_online_lobby),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AmberGold
+                        )
+                    }
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("close_online_button")
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = TungstenWhite)
+                    }
+                }
+
+                if (user == null) {
+                    LaunchedEffect(Unit) {
+                        attemptAutoSignIn(
+                            context = context,
+                            credentialManager = credentialManager,
+                            onAuthSuccess = { authError = null },
+                            onUnauthenticated = {},
+                            scope = scope
+                        )
+                    }
+                    Text(
+                        text = "Sign in with Google to host or join multiplayer rooms and sync operator telemetry.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TungstenWhite.copy(alpha = 0.86f)
+                    )
+                    if (!authError.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = ThreatCrimson.copy(alpha = 0.22f),
+                            modifier = Modifier.fillMaxWidth().border(1.dp, ThreatCrimson, RoundedCornerShape(6.dp))
+                        ) {
+                            Text(
+                                text = authError ?: "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TungstenWhite,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    GoogleSignInButton(
+                        onAuthSuccess = { authError = null },
+                        onAuthError = { authError = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else if (onlineVm != null) {
+                    val callsign by onlineVm.callsign.collectAsStateWithLifecycle()
+                    val selectedMode by onlineVm.selectedMode.collectAsStateWithLifecycle()
+                    val roomState by onlineVm.roomState.collectAsStateWithLifecycle()
+                    val playersState by onlineVm.playersState.collectAsStateWithLifecycle()
+                    val actionMsg by onlineVm.actionMessage.collectAsStateWithLifecycle()
+                    val isBusy by onlineVm.isBusy.collectAsStateWithLifecycle()
+
+                    var joinCodeInput by remember { mutableStateOf("") }
+                    val room = (roomState as? UiState.Success)?.data
+                    val players = (playersState as? UiState.Success)?.data ?: emptyList()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "SIGNED IN: ${user.email ?: user.displayName ?: "OPERATOR"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LaserGreen
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                signOut(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = { onlineVm.leaveRoom(engine) }
+                                )
+                            },
+                            border = BorderStroke(1.dp, SteelBorder),
+                            modifier = Modifier.height(36.dp).testTag("sign_out_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(14.dp), tint = TungstenWhite)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.action_sign_out), style = MaterialTheme.typography.labelSmall, color = TungstenWhite)
+                        }
+                    }
+
+                    if (!actionMsg.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = ThreatCrimson.copy(alpha = 0.22f),
+                            modifier = Modifier.fillMaxWidth().border(1.dp, ThreatCrimson, RoundedCornerShape(6.dp))
+                        ) {
+                            Text(
+                                text = actionMsg ?: "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TungstenWhite,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    if (room == null) {
+                        OutlinedTextField(
+                            value = callsign,
+                            onValueChange = { onlineVm.setCallsign(it) },
+                            label = { Text(stringResource(R.string.label_callsign)) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = AmberGold,
+                                unfocusedBorderColor = SteelBorder,
+                                focusedTextColor = TungstenWhite,
+                                unfocusedTextColor = TungstenWhite,
+                                focusedLabelColor = AmberGold,
+                                unfocusedLabelColor = SteelMuted
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("callsign_input")
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { onlineVm.selectMode("PVP") },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (selectedMode == "PVP") AmberGold else HudGlassBg,
+                                    contentColor = if (selectedMode == "PVP") ObsidianBg else TungstenWhite
+                                ),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.weight(1f).height(44.dp).testTag("mode_pvp_button")
+                            ) {
+                                Text(stringResource(R.string.mode_pvp), style = MaterialTheme.typography.labelSmall)
+                            }
+                            Button(
+                                onClick = { onlineVm.selectMode("COOP") },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (selectedMode == "COOP") AmberGold else HudGlassBg,
+                                    contentColor = if (selectedMode == "COOP") ObsidianBg else TungstenWhite
+                                ),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.weight(1f).height(44.dp).testTag("mode_coop_button")
+                            ) {
+                                Text(stringResource(R.string.mode_coop), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+
+                        Button(
+                            onClick = { onlineVm.createRoom() },
+                            enabled = !isBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianBg),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("create_room_button")
+                        ) {
+                            Text(stringResource(R.string.action_create_room), style = MaterialTheme.typography.labelLarge)
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = joinCodeInput,
+                                onValueChange = { joinCodeInput = it.uppercase().take(6) },
+                                label = { Text(stringResource(R.string.label_room_code)) },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = AmberGold,
+                                    unfocusedBorderColor = SteelBorder,
+                                    focusedTextColor = TungstenWhite,
+                                    unfocusedTextColor = TungstenWhite,
+                                    focusedLabelColor = AmberGold,
+                                    unfocusedLabelColor = SteelMuted
+                                ),
+                                modifier = Modifier.weight(1f).testTag("room_code_input")
+                            )
+                            Button(
+                                onClick = { onlineVm.joinRoom(joinCodeInput) },
+                                enabled = !isBusy && joinCodeInput.length >= 4,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8), contentColor = TungstenWhite),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.height(52.dp).testTag("join_room_button")
+                            ) {
+                                Text(stringResource(R.string.action_join_room), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = HudGlassBg,
+                            modifier = Modifier.fillMaxWidth().border(1.dp, AmberGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(stringResource(R.string.label_room_code), style = MaterialTheme.typography.labelSmall, color = SteelMuted)
+                                    Text(
+                                        text = room.code,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 24.sp,
+                                        color = AmberGold
+                                    )
+                                }
+                                Text(
+                                    text = "${room.mode} • ${players.size.coerceAtLeast(1)}/6 OPS",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = LaserGreen
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            players.forEach { p ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color(0x33FFFFFF), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = p.callsign + if (p.playerUid == room.hostUid) " [HOST]" else "",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TungstenWhite
+                                    )
+                                    Text(
+                                        text = "READY",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = LaserGreen
+                                    )
+                                }
+                            }
+                        }
+
+                        if (room.hostUid == onlineVm.userId) {
+                            Button(
+                                onClick = { onlineVm.startMatch() },
+                                enabled = !isBusy,
+                                colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianBg),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("start_match_button")
+                            ) {
+                                Text(stringResource(R.string.action_start_match), style = MaterialTheme.typography.labelLarge)
+                            }
+                        } else {
+                            Text(
+                                text = "Waiting for room host to deploy match...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SteelMuted
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { onlineVm.leaveRoom(engine) },
+                            border = BorderStroke(1.dp, ThreatCrimson),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.fillMaxWidth().height(44.dp).testTag("lobby_leave_room_button")
+                        ) {
+                            Text(stringResource(R.string.action_leave_room), style = MaterialTheme.typography.labelSmall, color = ThreatCrimson)
+                        }
+                    }
                 }
             }
         }

@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated operator career profile and callsign.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "callsign": { "type": "string", "description": "Operator display callsign." },
+        "bestScore": { "type": "integer", "description": "Highest mission score." },
+        "totalKills": { "type": "integer", "description": "Cumulative eliminations." },
+        "onlineWins": { "type": "integer", "description": "Online matches won." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "callsign", "bestScore", "totalKills", "onlineWins", "createdAt", "updatedAt"]
+    },
+    "OnlineRoom": {
+      "title": "OnlineRoom",
+      "description": "Real-time tactical multiplayer room.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "description": "Room creator UID." },
+        "code": { "type": "string", "description": "Joinable room code." },
+        "mode": { "type": "string", "enum": ["PVP", "COOP"], "description": "Match game mode." },
+        "status": { "type": "string", "enum": ["LOBBY", "ACTIVE", "FINISHED"], "description": "Lifecycle status." },
+        "memberUids": { "type": "array", "description": "List of participant UIDs (max 6)." },
+        "maxPlayers": { "type": "integer", "description": "Maximum allowed players (2-6)." },
+        "wave": { "type": "integer", "description": "Current wave number in COOP." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["hostUid", "code", "mode", "status", "memberUids", "maxPlayers", "wave", "createdAt", "updatedAt"]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Live tactical pose, weapon, health, and combat stats of a participant in a room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "description": "Parent room ID." },
+        "playerUid": { "type": "string", "description": "Participant Firebase Auth UID." },
+        "memberUids": { "type": "array", "description": "Denormalized room member UIDs for scoped list access." },
+        "callsign": { "type": "string", "description": "Player callsign." },
+        "x": { "type": "number", "description": "World X position." },
+        "y": { "type": "number", "description": "World eye Y position." },
+        "z": { "type": "number", "description": "World Z position." },
+        "yaw": { "type": "number", "description": "Horizontal aim angle in degrees." },
+        "pitch": { "type": "number", "description": "Vertical aim angle in degrees." },
+        "crouch": { "type": "number", "description": "Crouch blend 0..1." },
+        "leanRoll": { "type": "number", "description": "Torso lean angle in degrees." },
+        "weapon": { "type": "string", "enum": ["M4A1", "USPS", "KARAMBIT"], "description": "Active weapon ID." },
+        "hp": { "type": "integer", "description": "Current health 0..100." },
+        "alive": { "type": "boolean", "description": "Whether the operator is currently alive." },
+        "kills": { "type": "integer", "description": "Match kills." },
+        "deaths": { "type": "integer", "description": "Match deaths." },
+        "shotSeq": { "type": "integer", "description": "Monotonic shot counter for remote muzzle/tracer VFX." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "roomId", "playerUid", "memberUids", "callsign",
+        "x", "y", "z", "yaw", "pitch", "crouch", "leanRoll",
+        "weapon", "hp", "alive", "kills", "deaths", "shotSeq",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user tactical operator profile and career stats."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/OnlineRoom" },
+      "description": "Real-time multiplayer match rooms keyed by short room code."
+    },
+    "/rooms/{roomId}/players/{playerUid}": {
+      "schema": { "$ref": "#/entities/RoomPlayer" },
+      "description": "Per-player live kinematic & combat state inside a multiplayer room."
+    }
+  }
+}

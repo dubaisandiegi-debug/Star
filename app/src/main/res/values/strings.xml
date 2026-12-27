@@ -41,4 +41,16 @@
     <string name="label_hp">HP</string>
     <string name="label_downed">DOWNED</string>
     <string name="action_redeploy">REDEPLOY</string>
+    <string name="action_online">ONLINE</string>
+    <string name="label_online_lobby">ONLINE MULTIPLAYER</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="action_sign_out">SIGN OUT</string>
+    <string name="action_create_room">CREATE ROOM</string>
+    <string name="action_join_room">JOIN ROOM</string>
+    <string name="action_start_match">DEPLOY MATCH</string>
+    <string name="action_leave_room">LEAVE ROOM</string>
+    <string name="label_room_code">ROOM CODE</string>
+    <string name="label_callsign">CALLSIGN</string>
+    <string name="mode_pvp">PVP ARENA</string>
+    <string name="mode_coop">CO-OP WAVES</string>
 </resources>

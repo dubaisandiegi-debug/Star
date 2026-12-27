@@ -22,8 +22,10 @@ class EnvironmentScene(tex: ProceduralTextures) {
     // Articulated human combatant meshes (separate hip/thigh & knee/shin joints for true human crouch & stride)
     val enemyTorsoMesh: MeshPart
     val enemyVestMesh: MeshPart
+    val remoteVestMesh: MeshPart
     val enemyHeadMesh: MeshPart
     val enemyCapMesh: MeshPart
+    val remoteCapMesh: MeshPart
     val enemyThighMesh: MeshPart
     val enemyShinMesh: MeshPart
     val enemyArmLMesh: MeshPart
@@ -309,10 +311,13 @@ class EnvironmentScene(tex: ProceduralTextures) {
             addBox(0f, 1.44f, 0f, 0.14f, 0.12f, 0.12f)
         }.build(), matEnemyJacket)
 
+        val matRemoteVest = MaterialDef(0.18f, 0.48f, 0.88f, metallic = 0.18f, roughness = 0.56f, textureId = tex.fabricSlate, bumpStrength = 0.34f)
+
         enemyVestMesh = MeshPart(MeshBuilder().apply {
             addBox(0f, 1.19f, 0f, 0.44f, 0.42f, 0.26f)
             addBox(0f, 0.92f, 0f, 0.43f, 0.09f, 0.26f)
         }.build(), matEnemyVest)
+        remoteVestMesh = MeshPart(enemyVestMesh.mesh, matRemoteVest)
 
         enemyHeadMesh = MeshPart(MeshBuilder().apply {
             addSphere(0f, 1.60f, 0f, 0.122f, 0.142f, 0.128f, rings = 12, sectors = 16)
@@ -323,6 +328,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
             addBox(0f, 1.64f, 0.12f, 0.20f, 0.022f, 0.10f)
             addBox(0f, 1.605f, 0.118f, 0.19f, 0.036f, 0.03f)
         }.build(), matEnemyVest)
+        remoteCapMesh = MeshPart(enemyCapMesh.mesh, matRemoteVest)
 
         // Articulated Thigh (origin at hip joint Y=0, knee pivot at Y=-0.44m)
         enemyThighMesh = MeshPart(MeshBuilder().apply {
