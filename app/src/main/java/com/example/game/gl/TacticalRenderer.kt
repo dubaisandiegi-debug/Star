@@ -68,9 +68,30 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     private val tmpVec = FloatArray(3)
     private val weaponProjMat = FloatArray(16)
 
+    // GL state cache to avoid redundant texture binds and uniform uploads per frame
+    private var cachedTex0 = -1
+    private var cachedUseTex = -1
+    private var cachedMat: MaterialDef? = null
+    private var cachedEmissive = Float.NaN
+    private val sunLen = sqrt(0.34f * 0.34f + 0.86f * 0.86f + 0.38f * 0.38f)
+    private val sunDirX = 0.34f / sunLen; private val sunDirY = 0.86f / sunLen; private val sunDirZ = 0.38f / sunLen
+    private val fillLen = sqrt(0.52f * 0.52f + 0.50f * 0.50f + 0.68f * 0.68f)
+    private val fillDirX = -0.52f / fillLen; private val fillDirY = 0.50f / fillLen; private val fillDirZ = -0.68f / fillLen
+    private val vmSunLen = sqrt(0.34f * 0.34f + 0.88f * 0.88f + 0.42f * 0.42f)
+    private val vmSunDirX = 0.34f / vmSunLen; private val vmSunDirY = 0.88f / vmSunLen; private val vmSunDirZ = 0.42f / vmSunLen
+    private val vmFillLen = sqrt(0.65f * 0.65f + 0.30f * 0.30f + 0.48f * 0.48f)
+    private val vmFillDirX = -0.65f / vmFillLen; private val vmFillDirY = 0.30f / vmFillLen; private val vmFillDirZ = 0.48f / vmFillLen
+
     private var screenW = 1280
     private var screenH = 720
     private var lastNs = System.nanoTime()
+
+    private fun resetPbrCache() {
+        cachedTex0 = -1
+        cachedUseTex = -1
+        cachedMat = null
+        cachedEmissive = Float.NaN
+    }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glClearColor(0.50f, 0.59f, 0.68f, 1.0f)
@@ -239,10 +260,9 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             GLES30.glPolygonOffset(2.0f, 4.0f)
 
             Matrix.setIdentityM(modelMat, 0)
-            for (part in env.shadowParts) {
-                drawShadowPart(part, modelMat)
-            }
+            drawShadowMesh(env.shadowStaticMesh, modelMat)
             for (t in engine.targets) {
+                if (!t.alive && t.fallAngle > 65f) continue
                 buildEnemyRootMatrix(t, modelMat)
                 drawShadowPart(env.enemyTorsoMesh, modelMat)
                 drawShadowPart(env.enemyHeadMesh, modelMat)
@@ -269,15 +289,16 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
 
         // --- PASS 1: World Environment & Articulated Combatants (PBR) ---
         pbrShader.use()
+        resetPbrCache()
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (shadowReady) shadowTex[0] else 0)
         GLES30.glUniform1i(uShadowMap, 1)
         GLES30.glUniform1i(uShadowEnabled, if (shadowReady) 1 else 0)
         GLES30.glUniformMatrix4fv(uLightVP, 1, false, lightVPMat, 0)
         GLES30.glUniform3f(uCamPos, camX, camY, camZ)
-        GLES30.glUniform3f(uLightDir, 0.34f, 0.86f, 0.38f)
+        GLES30.glUniform3f(uLightDir, sunDirX, sunDirY, sunDirZ)
         GLES30.glUniform3f(uLightColor, 2.25f, 2.18f, 2.04f) // warm afternoon daylight sun
-        GLES30.glUniform3f(uFillDir, -0.52f, 0.50f, -0.68f)
+        GLES30.glUniform3f(uFillDir, fillDirX, fillDirY, fillDirZ)
         GLES30.glUniform3f(uFillColor, 0.62f, 0.68f, 0.78f) // crisp sky & interior bounce fill
         GLES30.glUniform3f(uPointPos, engine.pointLightX, engine.pointLightY, engine.pointLightZ)
         GLES30.glUniform3f(uPointColor, engine.pointLightR, engine.pointLightG, engine.pointLightB)
@@ -285,6 +306,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniform3f(uFogColor, 0.46f, 0.54f, 0.62f)
         GLES30.glUniform1f(uFogDensity, 0.0085f)
         GLES30.glUniform1f(uIsViewModel, 0.0f)
+        GLES30.glUniform1i(uTex, 0)
 
         Matrix.setIdentityM(modelMat, 0)
         for (part in env.staticParts) {
@@ -349,7 +371,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             val fx = sin(t.yaw * Math3D.DEG_TO_RAD)
             val fz = cos(t.yaw * Math3D.DEG_TO_RAD)
             Matrix.setIdentityM(modelMat, 0)
-            Matrix.translateM(modelMat, 0, t.x + fx * 0.72f, 1.32f, t.z + fz * 0.72f)
+            Matrix.translateM(modelMat, 0, t.x + fx * 0.72f, 1.32f - t.crouch * 0.24f, t.z + fz * 0.72f)
             Matrix.rotateM(modelMat, 0, -engine.yaw, 0f, 1f, 0f)
             Matrix.scaleM(modelMat, 0, 0.42f, 0.42f, 1f)
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
@@ -409,15 +431,16 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
 
     private fun renderViewModel(anim: WeaponAnimator) {
         pbrShader.use()
+        resetPbrCache()
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (shadowReady) shadowTex[0] else 0)
         GLES30.glUniform1i(uShadowMap, 1)
         GLES30.glUniform1i(uShadowEnabled, 0)
         GLES30.glUniformMatrix4fv(uLightVP, 1, false, identityMat, 0)
         GLES30.glUniform3f(uCamPos, 0f, 0f, 0f)
-        GLES30.glUniform3f(uLightDir, 0.34f, 0.88f, 0.42f)
+        GLES30.glUniform3f(uLightDir, vmSunDirX, vmSunDirY, vmSunDirZ)
         GLES30.glUniform3f(uLightColor, 2.20f, 2.18f, 2.12f)
-        GLES30.glUniform3f(uFillDir, -0.65f, 0.30f, 0.48f)
+        GLES30.glUniform3f(uFillDir, vmFillDirX, vmFillDirY, vmFillDirZ)
         GLES30.glUniform3f(uFillColor, 0.58f, 0.66f, 0.78f)
         // Bright local muzzle flash illumination kissing the weapon rails & hands!
         val flashLight = if (engine.muzzleFlashTimer > 0f) engine.pointLightIntensity * 0.9f else 0f
@@ -425,6 +448,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniform3f(uPointColor, 1.0f, 0.68f, 0.24f)
         GLES30.glUniform1f(uPointIntensity, flashLight)
         GLES30.glUniform1f(uIsViewModel, 1.0f)
+        GLES30.glUniform1i(uTex, 0)
 
         // Build base weapon transform in camera space
         Matrix.setIdentityM(modelMat, 0)
@@ -602,9 +626,10 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
 
     private fun buildEnemyRootMatrix(t: com.example.game.TacticalTarget, out: FloatArray) {
         Matrix.setIdentityM(out, 0)
-        // Slight floor lift during full prone collapse so torso & head rest cleanly on the floor surface
+        // Slight floor lift during full prone collapse + tactical crouch dip behind cover
         val proneLift = (t.fallAngle / 86f).coerceIn(0f, 1f) * 0.14f
-        Matrix.translateM(out, 0, t.x, t.crumpleY + proneLift, t.z)
+        val crouchDrop = if (t.alive) -t.crouch * 0.26f else 0f
+        Matrix.translateM(out, 0, t.x, t.crumpleY + proneLift + crouchDrop, t.z)
         Matrix.rotateM(out, 0, t.yaw + t.fallYaw, 0f, 1f, 0f)
         // Pivot ragdoll fall around knees/pelvis (~0.24m up)
         Matrix.translateM(out, 0, 0f, 0.24f, 0f)
@@ -671,10 +696,14 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         drawPbrPart(env.enemyRifleMesh, childMat, vpMat)
     }
 
-    private fun drawShadowPart(part: MeshPart, model: FloatArray) {
+    private fun drawShadowMesh(mesh: Mesh, model: FloatArray) {
         Matrix.multiplyMM(mvpMat, 0, lightVPMat, 0, model, 0)
         GLES30.glUniformMatrix4fv(uShadowLightMVP, 1, false, mvpMat, 0)
-        part.mesh.draw()
+        mesh.draw()
+    }
+
+    private fun drawShadowPart(part: MeshPart, model: FloatArray) {
+        drawShadowMesh(part.mesh, model)
     }
 
     private fun drawPbrPart(part: MeshPart, model: FloatArray, vp: FloatArray, emissiveOverride: Float = -1f) {
@@ -688,22 +717,30 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMat, 0)
         GLES30.glUniformMatrix4fv(uModel, 1, false, model, 0)
         GLES30.glUniformMatrix3fv(uNormalMat, 1, false, normalMat, 0)
-        GLES30.glUniform2f(uUvScale, m.uvScaleX, m.uvScaleY)
-        GLES30.glUniform1f(uBumpStrength, m.bumpStrength)
-        GLES30.glUniform4f(uBaseColor, m.r, m.g, m.b, m.a)
-        GLES30.glUniform1f(uMetallic, m.metallic)
-        GLES30.glUniform1f(uRoughness, m.roughness)
-        val em = if (emissiveOverride >= 0f) emissiveOverride else m.emissive
-        GLES30.glUniform1f(uEmissive, em)
-        GLES30.glUniform3f(uEmissiveColor, m.emissiveR, m.emissiveG, m.emissiveB)
 
-        if (m.textureId != 0) {
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, m.textureId)
-            GLES30.glUniform1i(uTex, 0)
-            GLES30.glUniform1i(uUseTex, 1)
-        } else {
-            GLES30.glUniform1i(uUseTex, 0)
+        val em = if (emissiveOverride >= 0f) emissiveOverride else m.emissive
+        if (cachedMat !== m) {
+            cachedMat = m
+            GLES30.glUniform2f(uUvScale, m.uvScaleX, m.uvScaleY)
+            GLES30.glUniform1f(uBumpStrength, m.bumpStrength)
+            GLES30.glUniform4f(uBaseColor, m.r, m.g, m.b, m.a)
+            GLES30.glUniform1f(uMetallic, m.metallic)
+            GLES30.glUniform1f(uRoughness, m.roughness)
+            GLES30.glUniform3f(uEmissiveColor, m.emissiveR, m.emissiveG, m.emissiveB)
+            val useTex = if (m.textureId != 0) 1 else 0
+            if (useTex != cachedUseTex) {
+                cachedUseTex = useTex
+                GLES30.glUniform1i(uUseTex, useTex)
+            }
+            if (m.textureId != 0 && m.textureId != cachedTex0) {
+                cachedTex0 = m.textureId
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, m.textureId)
+            }
+        }
+        if (em != cachedEmissive) {
+            cachedEmissive = em
+            GLES30.glUniform1f(uEmissive, em)
         }
         part.mesh.draw()
     }

@@ -144,21 +144,21 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
     }
 
     fun addLookSway(dx: Float, dy: Float) {
-        spSwayX[1] = Math3D.clamp(spSwayX[1] - dx * 0.028f, -0.14f, 0.14f)
-        spSwayY[1] = Math3D.clamp(spSwayY[1] + dy * 0.022f, -0.11f, 0.11f)
+        spSwayX[1] = Math3D.clamp(spSwayX[1] - dx * 0.032f, -0.16f, 0.16f)
+        spSwayY[1] = Math3D.clamp(spSwayY[1] + dy * 0.024f, -0.12f, 0.12f)
     }
 
     fun triggerShotRecoil(weapon: WeaponType, suppressed: Boolean) {
-        val adsMul = if (adsBlend > 0.5f) 0.56f else 1.0f
+        val adsMul = if (adsBlend > 0.5f) 0.44f else 1.0f
         val supMul = if (suppressed) 0.80f else 1.0f
         when (weapon) {
             WeaponType.M4A1 -> {
                 m4DustOpen = true
-                spKickZ[1] += 1.56f * adsMul * supMul
-                spKickP[1] += 118f * adsMul * supMul
-                val horiz = (Random.nextFloat() * 2f - 1f) * 1.0f * adsMul
-                spKickR[1] += -16f * adsMul * supMul + horiz * 48f
-                spKickY[1] += horiz * 22f
+                spKickZ[1] += (if (adsBlend > 0.5f) 1.38f else 1.56f) * supMul
+                spKickP[1] += 108f * adsMul * supMul
+                val horiz = (Random.nextFloat() * 2f - 1f) * 0.85f * adsMul
+                spKickR[1] += -12f * adsMul * supMul + horiz * 42f
+                spKickY[1] += horiz * 18f
                 boltCycle = 1f
                 triggerPull = 1f
                 recoilCamTargetP = (recoilCamTargetP + 1.52f * adsMul * supMul).coerceAtMost(11.5f)
@@ -274,41 +274,41 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
 
         val effectiveAds = wantsAds && !isReloading && !isSwitching && !isTogglingSupp && !isInspecting && weapon != WeaponType.KARAMBIT
         val prevAds = adsBlend
-        adsBlend = Math3D.expDecay(adsBlend, if (effectiveAds) 1f else 0f, 11.5f, dt)
+        adsBlend = Math3D.expDecay(adsBlend, if (effectiveAds) 1f else 0f, 13.5f, dt)
         val adsVel = (adsBlend - prevAds) / dt.coerceAtLeast(0.001f)
-        Math3D.springStep(spAdsArc, adsVel * 0.0038f, 180f, 18f, dt)
+        Math3D.springStep(spAdsArc, adsVel * 0.0042f, 195f, 19f, dt)
         crouchBlend = Math3D.expDecay(crouchBlend, if (isCrouching) 1f else 0f, 9f, dt)
 
-        // Smooth mass-spring-damper inertia sway & strafe lean
-        Math3D.springStep(spSwayX, 0f, 145f, 17f, dt)
-        Math3D.springStep(spSwayY, 0f, 150f, 17.5f, dt)
-        Math3D.springStep(spStrafeX, -strafeInput * 0.008f * (1f - adsBlend * 0.7f), 110f, 15f, dt)
-        Math3D.springStep(spStrafeRoll, -strafeInput * (if (effectiveAds) 0.25f else 0.75f), 105f, 15f, dt)
-        Math3D.springStep(spCrouchDip, 0f, 140f, 15f, dt)
+        // Smooth mass-spring-damper inertia sway, corner turn lag & strafe lean
+        Math3D.springStep(spSwayX, 0f, 135f, 16.5f, dt)
+        Math3D.springStep(spSwayY, 0f, 140f, 17.0f, dt)
+        Math3D.springStep(spStrafeX, -strafeInput * 0.011f * (1f - adsBlend * 0.65f), 115f, 15f, dt)
+        Math3D.springStep(spStrafeRoll, -strafeInput * (if (effectiveAds) 0.35f else 1.15f), 105f, 14.5f, dt)
+        Math3D.springStep(spCrouchDip, 0f, 145f, 15.5f, dt)
 
-        // Continuous grounded footstep stride (never snaps/freezes mid-step!)
-        moveBlend = Math3D.expDecay(moveBlend, Math3D.clamp(moveSpeed, 0f, 1f), 8.5f, dt)
-        val strideFreq = if (isCrouching) 6.2f else if (effectiveAds) 7.0f else 9.0f
-        walkCycle += dt * strideFreq * (0.20f + moveBlend * 0.80f)
-        val bobScale = moveBlend * (1f - adsBlend * 0.80f)
-        val bobX = sin(walkCycle * 0.5f) * 0.007f * bobScale
+        // Continuous grounded figure-8 tactical stride (never snaps/freezes mid-step!)
+        moveBlend = Math3D.expDecay(moveBlend, Math3D.clamp(moveSpeed, 0f, 1f), 9.0f, dt)
+        val strideFreq = if (isCrouching) 6.4f else if (effectiveAds) 7.2f else 9.4f
+        walkCycle += dt * strideFreq * (0.18f + moveBlend * 0.82f)
+        val bobScale = moveBlend * (1f - adsBlend * 0.78f)
+        val bobX = sin(walkCycle * 0.5f) * 0.0095f * bobScale
         // Asymmetric footstep vertical curve: quick plant, soft rise
         val stepRaw = sin(walkCycle)
-        val bobY = (stepRaw * 0.5f + sin(walkCycle * 2f) * 0.12f) * 0.008f * bobScale
-        val bobZ = -abs(cos(walkCycle * 0.5f)) * 0.004f * bobScale * (0.5f + abs(forwardInput) * 0.5f)
-        val bobRoll = cos(walkCycle * 0.5f) * 0.58f * bobScale
+        val bobY = (stepRaw * 0.5f + sin(walkCycle * 2f) * 0.14f) * 0.0095f * bobScale
+        val bobZ = -abs(cos(walkCycle * 0.5f)) * 0.006f * bobScale * (0.5f + abs(forwardInput) * 0.5f)
+        val bobRoll = cos(walkCycle * 0.5f) * 1.15f * bobScale
 
         // Organic 3-frequency handheld muscle breathing (human drift, not mechanical sine!)
-        val brScale = if (effectiveAds) (if (isCrouching) 0.14f else 0.24f) else 0.85f
-        val breatheX = (sin(idleTime * 0.83f) * 0.65f + sin(idleTime * 1.71f + 1.2f) * 0.35f) * 0.0020f * brScale
-        val breatheY = (cos(idleTime * 1.42f) * 0.7f + sin(idleTime * 2.33f + 0.6f) * 0.3f) * 0.0028f * brScale
-        val breatheR = sin(idleTime * 0.67f + 0.4f) * 0.35f * brScale
+        val brScale = if (effectiveAds) (if (isCrouching) 0.14f else 0.24f) else 0.90f
+        val breatheX = (sin(idleTime * 0.83f) * 0.65f + sin(idleTime * 1.71f + 1.2f) * 0.35f) * 0.0022f * brScale
+        val breatheY = (cos(idleTime * 1.42f) * 0.7f + sin(idleTime * 2.33f + 0.6f) * 0.3f) * 0.0030f * brScale
+        val breatheR = sin(idleTime * 0.67f + 0.4f) * 0.42f * brScale
 
         // Step mass-spring-damper recoil oscillators (weighty shoulder kick & bracing recovery!)
-        Math3D.springStep(spKickZ, 0f, 185f, 18.0f, dt)
-        Math3D.springStep(spKickP, 0f, 175f, 16.5f, dt)
-        Math3D.springStep(spKickY, 0f, 185f, 17.5f, dt)
-        Math3D.springStep(spKickR, 0f, 175f, 17.0f, dt)
+        Math3D.springStep(spKickZ, 0f, 195f, 19.0f, dt)
+        Math3D.springStep(spKickP, 0f, 185f, 17.5f, dt)
+        Math3D.springStep(spKickY, 0f, 190f, 18.0f, dt)
+        Math3D.springStep(spKickR, 0f, 185f, 17.5f, dt)
 
         // Asymmetric chest-shove & muscular bracing spring (fast push back, stiff stance fight back forward)
         bracePhase += dt * (11f + braceTension * 7f)
@@ -325,33 +325,33 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
 
         boltCycle = Math3D.expDecay(boltCycle, 0f, 22f, dt)
         triggerPull = Math3D.expDecay(triggerPull, 0f, 26f, dt)
-        shakeEnergy = Math3D.expDecay(shakeEnergy, 0f, if (isReloading) 32f else 11.0f, dt)
+        shakeEnergy = Math3D.expDecay(shakeEnergy, 0f, if (isReloading) 32f else 11.5f, dt)
         camFovOffset = Math3D.expDecay(camFovOffset, 0f, 12.0f, dt)
         headshotZoom = Math3D.expDecay(headshotZoom, 0f, 8.5f, dt)
         autoFireZoom = Math3D.expDecay(autoFireZoom, 0f, 6.2f, dt)
 
         // Smooth camera recoil climb + bracing counter-pressure recovery (isolated from reload/impulse offsets so zero jitter!)
-        val recLag = 20f
+        val recLag = 22f
         val braceCounterP = -braceTension * 0.48f * (0.65f + 0.35f * sin(bracePhase))
         recoilCamPitchState = Math3D.expDecay(recoilCamPitchState, recoilCamTargetP, recLag, dt)
         recoilCamYawState = Math3D.expDecay(recoilCamYawState, recoilCamTargetY, recLag, dt)
         camRecoilPitch = recoilCamPitchState + spCamImpP[0] + braceCounterP
         camRecoilYaw = recoilCamYawState + spCamImpY[0]
-        recoilCamTargetP = Math3D.expDecay(recoilCamTargetP, 0f, 5.8f, dt)
-        recoilCamTargetY = Math3D.expDecay(recoilCamTargetY, 0f, 7.2f, dt)
+        recoilCamTargetP = Math3D.expDecay(recoilCamTargetP, 0f, 6.2f, dt)
+        recoilCamTargetY = Math3D.expDecay(recoilCamTargetY, 0f, 7.6f, dt)
 
         // Multi-frequency damped camera impulse shake (silenced cleanly while reloading so screen stays rock-steady!)
         val shakeMul = if (isReloading) 0f else 1f
-        val shX = (sin(shakePhase * 1.13f) * 0.65f + cos(shakePhase * 2.41f) * 0.35f) * shakeEnergy * 0.011f * shakeMul
-        val shY = (cos(shakePhase * 1.47f) * 0.7f + sin(shakePhase * 2.89f) * 0.3f) * shakeEnergy * 0.012f * shakeMul
-        val camBobY = (stepRaw * 0.5f + sin(walkCycle * 2f) * 0.12f) * 0.011f * moveBlend * (1f - adsBlend * 0.7f)
-        val camBobR = cos(walkCycle * 0.5f) * 0.24f * moveBlend * (1f - adsBlend * 0.7f)
+        val shX = (sin(shakePhase * 1.13f) * 0.65f + cos(shakePhase * 2.41f) * 0.35f) * shakeEnergy * 0.010f * shakeMul
+        val shY = (cos(shakePhase * 1.47f) * 0.7f + sin(shakePhase * 2.89f) * 0.3f) * shakeEnergy * 0.011f * shakeMul
+        val camBobY = (stepRaw * 0.5f + sin(walkCycle * 2f) * 0.14f) * 0.013f * moveBlend * (1f - adsBlend * 0.65f)
+        val camBobR = cos(walkCycle * 0.5f) * 0.34f * moveBlend * (1f - adsBlend * 0.65f)
         val braceRoll = sin(bracePhase * 0.7f) * braceTension * 0.65f * shakeMul
-        camShakeX = shX + bobX * 0.25f
+        camShakeX = shX + bobX * 0.28f
         camShakeY = shY + camBobY + spCrouchDip[0] * 0.052f - braceTension * 0.006f * shakeMul
-        camRoll = spStrafeRoll[0] + camBobR + spCamImpR[0] + braceRoll
+        camRoll = spStrafeRoll[0] * 0.45f + camBobR + spCamImpR[0] + braceRoll
 
-        // Base weapon hip vs ADS placement (well-framed on tall mobile screens!)
+        // Base weapon hip vs ADS placement (tactical canted ready stance + crisp centered sight picture!)
         var bx: Float; var by: Float; var bz: Float
         var brx = 0f; var bry = 0f; var brz = 0f
 
@@ -363,23 +363,25 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
                     bz = -0.34f
                     brx = 4f + sin(idleTime * 0.38f) * 1.4f
                     bry = -18f + cos(idleTime * 0.32f) * 5.5f
-                    brz = -10f
+                    brz = -12f
                 } else {
-                    // Slight natural shoulder tuck forward dip when moving fast from hip
+                    // Tactical ready stance: slight inward cant (~11 deg at rest, deeper ~17 deg when moving quickly!)
                     val moveTuck = moveBlend * (1f - adsBlend)
-                    bx = Math3D.lerp(0.132f, 0.0f, adsBlend) + spStrafeX[0]
-                    by = Math3D.lerp(-0.118f, -0.080f, adsBlend) - moveTuck * 0.006f + spAdsArc[0] * 0.6f
-                    bz = Math3D.lerp(-0.312f, -0.188f, adsBlend) - moveTuck * 0.008f
-                    brx = moveTuck * -1.0f
-                    brz = Math3D.lerp(-1.8f, 0f, adsBlend) + bobRoll + spStrafeRoll[0] * 0.85f + spAdsArc[0] * 38f
+                    val crouchCant = crouchBlend * (1f - adsBlend) * 5.5f
+                    bx = Math3D.lerp(0.118f, 0.0f, adsBlend) + spStrafeX[0] - moveTuck * 0.012f
+                    by = Math3D.lerp(-0.114f, -0.080f, adsBlend) - moveTuck * 0.010f + spAdsArc[0] * 0.55f
+                    bz = Math3D.lerp(-0.308f, -0.188f, adsBlend) - moveTuck * 0.012f
+                    brx = moveTuck * -1.8f
+                    bry = moveTuck * 2.6f
+                    brz = Math3D.lerp(-11.5f, 0f, adsBlend) - moveTuck * 6.5f + crouchCant + bobRoll + spStrafeRoll[0] * 1.45f + spAdsArc[0] * 42f
                 }
             }
             WeaponType.USPS -> {
                 val moveTuck = moveBlend * (1f - adsBlend)
-                bx = Math3D.lerp(0.122f, 0.0f, adsBlend) + spStrafeX[0]
-                by = Math3D.lerp(-0.102f, -0.044f, adsBlend) - moveTuck * 0.005f
-                bz = Math3D.lerp(-0.318f, -0.252f, adsBlend) - moveTuck * 0.007f
-                brz = Math3D.lerp(-8f, 0f, adsBlend) + bobRoll * 0.9f + spStrafeRoll[0] * 0.95f
+                bx = Math3D.lerp(0.114f, 0.0f, adsBlend) + spStrafeX[0] - moveTuck * 0.008f
+                by = Math3D.lerp(-0.100f, -0.044f, adsBlend) - moveTuck * 0.008f
+                bz = Math3D.lerp(-0.314f, -0.252f, adsBlend) - moveTuck * 0.010f
+                brz = Math3D.lerp(-12f, 0f, adsBlend) - moveTuck * 5.5f + bobRoll * 1.1f + spStrafeRoll[0] * 1.35f
             }
             WeaponType.KARAMBIT -> {
                 bx = 0.185f + spStrafeX[0]
@@ -387,7 +389,7 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
                 bz = -0.305f
                 brx = 12f
                 bry = 22f
-                brz = -16f + bobRoll * 1.1f + spStrafeRoll[0] * 1.2f
+                brz = -16f + bobRoll * 1.2f + spStrafeRoll[0] * 1.4f
             }
         }
 
@@ -538,18 +540,18 @@ class WeaponAnimator(private val soundEngine: SoundEngine) {
             if (t >= 1f) slashTime = -1f
         }
 
-        // Final weapon transform with clamped inertia sway, smooth bob, organic breathing & weighty shoulder bracing!
+        // Final weapon transform with clamped inertia sway, wrist turn roll lag, smooth figure-8 bob & shoulder bracing!
         val swayScale = 1f - adsBlend * 0.78f
-        val sx = Math3D.clamp(spSwayX[0], -0.016f, 0.016f)
-        val sy = Math3D.clamp(spSwayY[0], -0.012f, 0.012f)
+        val sx = Math3D.clamp(spSwayX[0], -0.018f, 0.018f)
+        val sy = Math3D.clamp(spSwayY[0], -0.014f, 0.014f)
         val braceLeanZ = -braceTension * 0.008f
         val braceLeanP = -braceTension * 1.45f
         posX = bx + bobX + breatheX + sx * swayScale
         posY = by + bobY + breatheY + sy * swayScale + spCrouchDip[0] * 0.016f + spKickZ[0] * 0.022f + spKickP[0] * 0.00075f
         posZ = bz + bobZ + spKickZ[0] + braceLeanZ
-        rotX = brx + spKickP[0] + braceLeanP + sy * 52f * swayScale + breatheR * 0.35f
-        rotY = bry + spKickY[0] + sx * -65f * swayScale
-        rotZ = brz + spKickR[0] + breatheR
+        rotX = brx + spKickP[0] + braceLeanP + sy * 58f * swayScale + breatheR * 0.35f
+        rotY = bry + spKickY[0] + sx * -72f * swayScale
+        rotZ = brz + spKickR[0] + breatheR + sx * 360f * (1f - adsBlend * 0.55f)
     }
 
     private fun animateM4TacticalReload(t: Float) {

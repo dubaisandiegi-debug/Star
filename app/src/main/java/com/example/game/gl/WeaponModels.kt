@@ -337,7 +337,7 @@ class M4A1Rig(tex: ProceduralTextures) {
             MeshPart(coyote, matCoyoteTan),
             MeshPart(peqLens, matLaserGreen),
             MeshPart(torchLens, matTorchLens)
-        )
+        ).sortedBy { it.material.textureId }
 
         // 7. Curved PMAG / STANAG 30-rd Magazine with visible 5.56 brass rounds
         val magProfile = listOf(

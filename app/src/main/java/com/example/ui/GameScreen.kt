@@ -202,15 +202,16 @@ fun GameScreen() {
             hud.isFocusActive -> Color(0xFF0A1D29)
             else -> Color.Black
         }
+        val vignetteBrush = remember(vignetteEdgeColor, (vignetteAlpha * 40).toInt(), (vignetteRadius / 20).toInt()) {
+            Brush.radialGradient(
+                colors = listOf(Color.Transparent, vignetteEdgeColor.copy(alpha = vignetteAlpha)),
+                radius = vignetteRadius
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color.Transparent, vignetteEdgeColor.copy(alpha = vignetteAlpha)),
-                        radius = vignetteRadius
-                    )
-                )
+                .background(vignetteBrush)
         )
 
         // Active Gameplay HUD

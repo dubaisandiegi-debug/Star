@@ -56,7 +56,6 @@ class Mesh(vertices: FloatArray, indices: IntArray) {
     fun draw() {
         GLES30.glBindVertexArray(vaoId)
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_INT, 0)
-        GLES30.glBindVertexArray(0)
     }
 
     fun release() {

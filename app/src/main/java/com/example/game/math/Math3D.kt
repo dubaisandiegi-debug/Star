@@ -8,8 +8,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class AABB(
-    val minX: Float, val minY: Float, val minZ: Float,
-    val maxX: Float, val maxY: Float, val maxZ: Float
+    var minX: Float, var minY: Float, var minZ: Float,
+    var maxX: Float, var maxY: Float, var maxZ: Float
 )
 
 object Math3D {

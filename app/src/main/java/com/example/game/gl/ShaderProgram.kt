@@ -229,13 +229,16 @@ void main() {
     vec3 envColor = mix(vec3(0.025, 0.030, 0.038), vec3(0.52, 0.56, 0.62), envSpec);
     ambient += envColor * mix(fres * 0.16, 0.56, uMetallic) * (1.0 - rough * 0.78);
 
-    vec3 L = normalize(uLightDir);
-    float shadow = (uIsViewModel < 0.5) ? calcShadow(vShadowPos, N, L) : 1.0;
+    vec3 L = uLightDir;
+    float NdotSun = dot(N, L);
+    float shadow = (uIsViewModel < 0.5 && NdotSun > 0.0) ? calcShadow(vShadowPos, N, L) : 1.0;
     shadow = mix(0.22, 1.0, shadow);
 
     vec3 color = ambient;
-    color += evalDirLight(N, V, L, uLightColor, albedo, F0, uMetallic, rough) * shadow;
-    color += evalDirLight(N, V, normalize(uFillDir), uFillColor, albedo, F0, uMetallic, rough);
+    if (NdotSun > 0.0) {
+        color += evalDirLight(N, V, L, uLightColor, albedo, F0, uMetallic, rough) * shadow;
+    }
+    color += evalDirLight(N, V, uFillDir, uFillColor, albedo, F0, uMetallic, rough);
 
     // Dynamic muzzle flash / explosion point light
     if (uPointIntensity > 0.001) {

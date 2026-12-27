@@ -256,5 +256,13 @@ class MeshBuilder {
         addQuad(-hw, -hh, z, hw, -hh, z, hw, hh, z, -hw, hh, z, 0f, 0f, 1f)
     }
 
+    fun appendFrom(other: MeshBuilder) {
+        val base = verts.size / 8
+        verts.addAll(other.verts)
+        for (i in 0 until other.indices.size) {
+            indices.add(other.indices[i] + base)
+        }
+    }
+
     fun build(): Mesh = Mesh(verts.toFloatArray(), indices.toIntArray())
 }

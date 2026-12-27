@@ -13,6 +13,8 @@ import com.example.game.math.AABB
 class EnvironmentScene(tex: ProceduralTextures) {
     val staticParts = ArrayList<MeshPart>()
     val shadowParts = ArrayList<MeshPart>() // Walls, pillars & furniture (excludes flat roof cap so rooms get sunlit rays + shadows!)
+    val shadowStaticMesh: Mesh
+    private val shadowBuilder = MeshBuilder()
     val lightFixtures = ArrayList<FloatArray>() // [x, y, z, w, d] ceiling lights
     val colliders = ArrayList<AABB>()
 
@@ -51,6 +53,11 @@ class EnvironmentScene(tex: ProceduralTextures) {
             val part = MeshPart(mesh, mat)
             staticParts.add(part)
             if (castsShadow) shadowParts.add(part)
+        }
+
+        fun addStaticBuilder(builder: MeshBuilder, mat: MaterialDef, castsShadow: Boolean = true) {
+            addStatic(builder.build(), mat, castsShadow)
+            if (castsShadow) shadowBuilder.appendFrom(builder)
         }
 
         fun addWallSeg(cx: Float, y0: Float, y1: Float, cz: Float, sx: Float, sz: Float, builder: MeshBuilder, addCol: Boolean = true) {
@@ -134,7 +141,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
 
         // Brick chimney rising above living room roof
         addWallSeg(-6.8f, 3.45f, 6.0f, -9.5f, 1.15f, 1.15f, extBrick, addCol = false)
-        addStatic(extBrick.build(), matBrick)
+        addStaticBuilder(extBrick, matBrick)
 
         // 3. Interior Architectural Drywall Partitions (Foyer, Living Room, Kitchen, Bedroom, Rear Den)
         val intWalls = MeshBuilder()
@@ -163,7 +170,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
         addWallSeg(8.4f, 0f, hWall, -9.5f, 2.4f, intT, intWalls)
 
         // Front/Rear gable wall infills under the pitched roof (non-shadow so interior gets natural daylight!)
-        addStatic(intWalls.build(), matWallInt)
+        addStaticBuilder(intWalls, matWallInt)
 
         // Interior flat ceiling + Gables (rendered visually, excluded from directional sun shadow pass so interior rooms stay well-lit!)
         addStatic(MeshBuilder().apply {
@@ -249,7 +256,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
 
         // Foyer console table
         addWallSeg(-1.95f, 0f, 0.82f, -1.1f, 0.44f, 1.25f, oak)
-        addStatic(oak.build(), matOak)
+        addStaticBuilder(oak, matOak)
 
         // 6. Upholstered Sofas, Bed Mattress, Blankets, Pillows & Rugs
         val soft = MeshBuilder()
@@ -263,7 +270,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
         // Rear Den Lounge Sofa
         addWallSeg(7.85f, 0f, 0.48f, -15.6f, 1.02f, 2.35f, soft)
         addWallSeg(8.26f, 0.48f, 0.94f, -15.6f, 0.24f, 2.35f, soft)
-        addStatic(soft.build(), matSofa)
+        addStaticBuilder(soft, matSofa)
 
         // Area Rugs (warm accent under Living Room & Rear Den)
         addStatic(MeshBuilder().apply {
@@ -278,7 +285,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
         whiteParts.addBox(5.6f, 0.94f, -5.4f, 2.02f, 0.06f, 0.96f)
         whiteParts.addBox(-8.45f, 0.64f, -15.72f, 0.42f, 0.14f, 0.68f) // Pillow 1
         whiteParts.addBox(-8.45f, 0.64f, -16.68f, 0.42f, 0.14f, 0.68f) // Pillow 2
-        addStatic(whiteParts.build(), matWhite)
+        addStaticBuilder(whiteParts, matWhite)
 
         // Dark Electronics & Appliances (Wall TV, Fridge, Tactical Safe in Den)
         val metalAppliances = MeshBuilder()
@@ -286,7 +293,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
         addWallSeg(8.95f, 0f, 1.65f, -11.4f, 0.72f, 0.95f, metalAppliances) // Steel Safe
         // Front yard tactical steel cover crate for initial approach
         addWallSeg(-1.8f, 0f, 1.05f, 3.8f, 1.15f, 0.75f, metalAppliances)
-        addStatic(metalAppliances.build(), matMetal)
+        addStaticBuilder(metalAppliances, matMetal)
 
         // Flatscreen TV screen on living room wall
         addStatic(MeshBuilder().apply {
@@ -392,10 +399,13 @@ class EnvironmentScene(tex: ProceduralTextures) {
         quadMesh = MeshBuilder().apply {
             addCenteredQuadXY(1f, 1f, 0f)
         }.build()
+
+        shadowStaticMesh = shadowBuilder.build()
     }
 
     fun release() {
         staticParts.forEach { it.release() }
+        shadowStaticMesh.release()
         enemyTorsoMesh.release()
         enemyVestMesh.release()
         enemyHeadMesh.release()

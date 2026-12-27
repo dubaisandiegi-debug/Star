@@ -16,19 +16,27 @@ import kotlin.random.Random
 
 class TacticalTarget(
     var x: Float, var z: Float,
-    var homeX: Float, var homeZ: Float,
-    var endX: Float, var endZ: Float,
+    var coverX: Float, var coverZ: Float,
+    var peekX: Float, var peekZ: Float,
     var patrolSpeed: Float,
     var phaseOffset: Float,
-    var hp: Float = 100f,
-    var maxHp: Float = 100f,
+    var hp: Float = 1f,
+    var maxHp: Float = 1f,
     var alive: Boolean = true,
     var yaw: Float = 0f,
     var walkCycle: Float = 0f,
-    var aimWeight: Float = 0f,
-    var fireTimer: Float = 1.2f,
+    var aimWeight: Float = 0.2f,
+    var crouch: Float = 0.72f,
+    // AI states: 0 = HIDE in cover, 1 = PEEK out & engage, 2 = RETREAT back to cover
+    var aiState: Int = 0,
+    var stateTimer: Float = 1.4f,
+    var burstLeft: Int = 0,
+    var fireTimer: Float = 0.8f,
     var muzzleFlash: Float = 0f,
     var alertTime: Float = 0f,
+    var losTimer: Float = 0f,
+    var cachedSees: Boolean = false,
+    var panicTimer: Float = 0f,
     // Realistic multi-axis ragdoll collapse state
     var fallAngle: Float = 0f,
     var fallVel: Float = 0f,
@@ -41,8 +49,7 @@ class TacticalTarget(
     var headSnap: Float = 0f,
     var armDrop: Float = 0f,
     var legFold: Float = 0f,
-    var hitFlash: Float = 0f,
-    var respawnTimer: Float = 0f
+    var hitFlash: Float = 0f
 )
 
 class HazardDrum(val x: Float, val z: Float, var alive: Boolean = true, var respawnTimer: Float = 0f)
@@ -129,7 +136,8 @@ class GameEngine(context: Context) {
     var score = 0
     var bestScore = prefs.getInt("best_score", 0)
     var wave = 1
-    var waveKills = 0
+    var waveClearTimer = 0f
+    private var waveTransitionPending = false
     var streak = 0
     private var streakTimer = 0f
     var totalKills = 0
@@ -178,6 +186,7 @@ class GameEngine(context: Context) {
     private val tmpFwd = FloatArray(3)
     private val tmpRight = FloatArray(3)
     private val tmpNorm = FloatArray(3)
+    private val tmpTargetBox = AABB(0f, 0f, 0f, 0f, 0f, 0f)
 
     init {
         animator.onReloadComplete = {
@@ -196,23 +205,55 @@ class GameEngine(context: Context) {
         worldColliders = colliders
     }
 
-    private fun setupHouseEnemies() {
+    private data class CoverSpot(val cx: Float, val cz: Float, val px: Float, val pz: Float, val spd: Float)
+
+    // 8 verified interior/rear cover-and-peek anchors — NONE visible from player spawn (0, 1.65, 6.2)
+    private val houseSpots = listOf(
+        CoverSpot(-3.5f, -0.7f, -5.4f, -1.1f, 2.35f),   // Living Room front brick pier -> front-left window
+        CoverSpot(-4.1f, -6.4f, -1.5f, -4.1f, 2.55f),   // Living Room hallway wall -> center archway
+        CoverSpot(3.5f, -0.7f, 5.4f, -0.4f, 2.35f),     // Kitchen front brick pier -> front-right window
+        CoverSpot(4.0f, -7.2f, 1.5f, -4.1f, 2.55f),     // Kitchen hallway wall -> right archway
+        CoverSpot(-7.6f, -11.4f, -5.9f, -10.3f, 2.45f), // Master Bedroom cross-wall -> bedroom doorway
+        CoverSpot(-3.9f, -16.8f, -1.4f, -13.7f, 2.50f), // Bedroom rear hallway wall -> rear archway
+        CoverSpot(7.6f, -11.4f, 5.9f, -10.3f, 2.45f),   // Rear Den cross-wall -> den doorway
+        CoverSpot(2.3f, -22.2f, 0.0f, -22.0f, 2.40f)    // Back Patio exterior brick -> rear door flank
+    )
+
+    private fun setupHouseEnemies(waveNum: Int = 1) {
         targets.clear()
-        drums.clear()
-
-        // 8 armed hostiles stationed around the porch, windows, living room, kitchen, hallway, bedroom & rear patio!
-        targets.add(TacticalTarget(2.6f, 2.5f, 1.2f, 2.4f, 3.6f, 2.6f, 0.72f, 0.3f, hp = 1f, maxHp = 1f, fireTimer = 1.4f))
-        targets.add(TacticalTarget(-5.2f, -1.2f, -6.5f, -1.0f, -4.0f, -2.8f, 0.65f, 1.4f, hp = 1f, maxHp = 1f, fireTimer = 1.8f))
-        targets.add(TacticalTarget(5.4f, -1.4f, 4.2f, -0.8f, 7.2f, -3.2f, 0.68f, 2.5f, hp = 1f, maxHp = 1f, fireTimer = 1.6f))
-        targets.add(TacticalTarget(0.0f, -6.5f, -0.8f, -4.2f, 0.8f, -12.0f, 0.58f, 0.8f, hp = 1f, maxHp = 1f, fireTimer = 1.5f))
-        targets.add(TacticalTarget(6.6f, -6.8f, 4.0f, -7.8f, 7.8f, -6.6f, 0.62f, 3.4f, hp = 1f, maxHp = 1f, fireTimer = 2.0f))
-        targets.add(TacticalTarget(-4.2f, -5.8f, -4.2f, -6.5f, -4.2f, -3.2f, 0.64f, 4.1f, hp = 1f, maxHp = 1f, fireTimer = 1.7f))
-        targets.add(TacticalTarget(-5.2f, -13.5f, -6.8f, -13.0f, -3.8f, -17.2f, 0.60f, 2.1f, hp = 1f, maxHp = 1f, fireTimer = 1.9f))
-        targets.add(TacticalTarget(4.8f, -13.8f, 3.8f, -13.0f, 4.2f, -18.5f, 0.64f, 5.0f, hp = 1f, maxHp = 1f, fireTimer = 1.7f))
-
-        // Explosive fuel canisters on the side yard & rear patio
-        drums.add(HazardDrum(-7.6f, 2.6f))
-        drums.add(HazardDrum(7.4f, -22.2f))
+        val desiredCount = minOf(5 + waveNum, houseSpots.size)
+        // Prefer spots hidden from player's current position so enemies NEVER pop in right in front of the player!
+        val ordered = houseSpots.sortedBy { s ->
+            val hidden = !hasLineOfSight(s.cx, 1.48f, s.cz, playerX, playerY - 0.12f, playerZ)
+            val dx = s.cx - playerX; val dz = s.cz - playerZ
+            val dist = sqrt(dx * dx + dz * dz)
+            (if (hidden) 0f else 100f) - dist
+        }
+        val selected = ordered.take(desiredCount).shuffled()
+        selected.forEachIndexed { idx, s ->
+            val faceAngle = atan2(playerX - s.cx, playerZ - s.cz) * 57.29578f
+            targets.add(
+                TacticalTarget(
+                    x = s.cx, z = s.cz,
+                    coverX = s.cx, coverZ = s.cz,
+                    peekX = s.px, peekZ = s.pz,
+                    patrolSpeed = s.spd,
+                    phaseOffset = idx * 0.9f,
+                    hp = 1f, maxHp = 1f,
+                    yaw = faceAngle,
+                    crouch = 0.72f,
+                    aiState = 0,
+                    stateTimer = 0.9f + idx * 0.55f + Random.nextFloat() * 0.8f,
+                    losTimer = idx * 0.015f
+                )
+            )
+        }
+        if (drums.isEmpty()) {
+            drums.add(HazardDrum(-7.6f, 2.6f))
+            drums.add(HazardDrum(7.4f, -22.2f))
+        } else {
+            drums.forEach { it.alive = true; it.respawnTimer = 0f }
+        }
     }
 
     fun startGame() {
@@ -220,7 +261,8 @@ class GameEngine(context: Context) {
         playerX = 0f; playerZ = 6.2f; playerY = 1.65f
         yaw = 0f; pitch = 0f
         playerHp = 100f; damageFlash = 0f; timeSinceHit = 5f
-        score = 0; wave = 1; waveKills = 0; streak = 0; streakTimer = 0f
+        score = 0; wave = 1; waveClearTimer = 0f; waveTransitionPending = false
+        streak = 0; streakTimer = 0f
         totalKills = 0; totalHeadshots = 0; shotsFired = 0; shotsHit = 0
         focusEnergy = 1f; isFocusActive = false
         wantsAds = false; isCrouching = false; isFiringHeld = false
@@ -233,7 +275,7 @@ class GameEngine(context: Context) {
         moveVelZ = 0f
         animator.resetForWeapon(WeaponType.M4A1)
         animator.syncEmptyState(WeaponType.M4A1, WeaponType.M4A1.magSize)
-        setupHouseEnemies()
+        setupHouseEnemies(1)
         decals.forEach { it.active = false }
         tracers.forEach { it.active = false }
         emitHud()
@@ -623,15 +665,18 @@ class GameEngine(context: Context) {
             }
         }
 
-        // Humanoid head sphere + full standing torso/legs AABB (1-shot kill everywhere!)
+        // Humanoid head sphere + full standing/crouched torso/legs AABB (1-shot kill everywhere!)
         for (t in targets) {
             if (!t.alive) continue
-            val hd = Math3D.intersectRaySphere(ox, oy, oz, dx, dy, dz, t.x, 1.60f, t.z, 0.19f, bestDist)
+            val crouchOff = t.crouch * 0.26f
+            val headY = 1.60f - crouchOff
+            val hd = Math3D.intersectRaySphere(ox, oy, oz, dx, dy, dz, t.x, headY, t.z, 0.19f, bestDist)
             if (hd in 0f..bestDist) {
                 bestDist = hd; hitKind = 3; hitTarget = t; hitNx = -dx; hitNy = 0f; hitNz = -dz
             }
-            val box = AABB(t.x - 0.30f, 0.08f, t.z - 0.24f, t.x + 0.30f, 1.48f, t.z + 0.24f)
-            val bd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, box, bestDist, tmpNorm)
+            tmpTargetBox.minX = t.x - 0.30f; tmpTargetBox.minY = 0.08f; tmpTargetBox.minZ = t.z - 0.24f
+            tmpTargetBox.maxX = t.x + 0.30f; tmpTargetBox.maxY = 1.48f - crouchOff; tmpTargetBox.maxZ = t.z + 0.24f
+            val bd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, tmpTargetBox, bestDist, tmpNorm)
             if (bd in 0f..bestDist) {
                 bestDist = bd; hitKind = 2; hitTarget = t; hitNx = tmpNorm[0]; hitNy = tmpNorm[1]; hitNz = tmpNorm[2]
             }
@@ -639,8 +684,9 @@ class GameEngine(context: Context) {
 
         for (dr in drums) {
             if (!dr.alive) continue
-            val box = AABB(dr.x - 0.36f, 0f, dr.z - 0.36f, dr.x + 0.36f, 1.06f, dr.z + 0.36f)
-            val dd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, box, bestDist, tmpNorm)
+            tmpTargetBox.minX = dr.x - 0.36f; tmpTargetBox.minY = 0f; tmpTargetBox.minZ = dr.z - 0.36f
+            tmpTargetBox.maxX = dr.x + 0.36f; tmpTargetBox.maxY = 1.06f; tmpTargetBox.maxZ = dr.z + 0.36f
+            val dd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, tmpTargetBox, bestDist, tmpNorm)
             if (dd in 0f..bestDist) {
                 bestDist = dd; hitKind = 5; hitDrum = dr; hitNx = tmpNorm[0]; hitNy = tmpNorm[1]; hitNz = tmpNorm[2]
             }
@@ -649,6 +695,25 @@ class GameEngine(context: Context) {
         val hx = ox + dx * bestDist
         val hy = oy + dy * bestDist
         val hz = oz + dz * bestDist
+
+        // Alert/suppress alive enemies if a bullet passes dangerously close to them!
+        for (t in targets) {
+            if (!t.alive || t === hitTarget) continue
+            val ex = t.x - ox; val ey = (1.25f - t.crouch * 0.26f) - oy; val ez = t.z - oz
+            val proj = ex * dx + ey * dy + ez * dz
+            if (proj > 0f && proj < bestDist + 0.8f) {
+                val px = ox + dx * proj - t.x
+                val py = oy + dy * proj - (1.25f - t.crouch * 0.26f)
+                val pz = oz + dz * proj - t.z
+                if (px * px + py * py + pz * pz < 4.5f) {
+                    t.panicTimer = 1.35f
+                    if (t.aiState == 1) {
+                        t.aiState = 2 // Duck back into cover immediately!
+                        t.stateTimer = 0.8f + Random.nextFloat() * 0.7f
+                    }
+                }
+            }
+        }
 
         Math3D.rightFromYaw(yaw, tmpRight)
         spawnTracer(
@@ -696,7 +761,6 @@ class GameEngine(context: Context) {
         t.alive = false
         t.hitFlash = 1f
         t.muzzleFlash = 0f
-        t.respawnTimer = 5.2f
 
         // Compute realistic fall direction relative to enemy facing & shot vector
         val fx = sin(t.yaw * Math3D.DEG_TO_RAD)
@@ -728,17 +792,16 @@ class GameEngine(context: Context) {
             prefs.edit().putInt("best_score", bestScore).apply()
         }
         focusEnergy = (focusEnergy + if (crit) 0.22f else 0.14f).coerceAtMost(1f)
-        killFeedText = if (crit) "HEADSHOT +$totalPts" else "ELIMINATED +$totalPts"
-        killFeedAlpha = 1.6f
-        waveKills++
-        if (waveKills >= 8) {
-            waveKills = 0
-            wave++
-            // Refill slight reserve ammo on wave clear!
-            ammoReserve[WeaponType.M4A1] = ((ammoReserve[WeaponType.M4A1] ?: 0) + 60).coerceAtMost(240)
-            ammoReserve[WeaponType.USPS] = ((ammoReserve[WeaponType.USPS] ?: 0) + 24).coerceAtMost(96)
-            killFeedText = "WAVE $wave"
-            killFeedAlpha = 2.0f
+
+        val remaining = targets.count { it.alive }
+        if (remaining == 0) {
+            waveTransitionPending = true
+            waveClearTimer = 2.4f
+            killFeedText = "WAVE $wave CLEARED"
+            killFeedAlpha = 2.2f
+        } else {
+            killFeedText = if (crit) "HEADSHOT +$totalPts • $remaining LEFT" else "ELIMINATED +$totalPts • $remaining LEFT"
+            killFeedAlpha = 1.6f
         }
         emitHud()
     }
@@ -795,58 +858,124 @@ class GameEngine(context: Context) {
     }
 
     private fun updateWorldEntities(dt: Float, canEnemiesShoot: Boolean) {
-        val waveSpeed = 1f + (wave - 1) * 0.10f
+        val waveSpeed = 1f + (wave - 1) * 0.08f
+        if (canEnemiesShoot && waveTransitionPending) {
+            waveClearTimer -= dt
+            if (waveClearTimer <= 0f) {
+                waveTransitionPending = false
+                wave++
+                ammoReserve[WeaponType.M4A1] = ((ammoReserve[WeaponType.M4A1] ?: 0) + 60).coerceAtMost(240)
+                ammoReserve[WeaponType.USPS] = ((ammoReserve[WeaponType.USPS] ?: 0) + 24).coerceAtMost(96)
+                setupHouseEnemies(wave)
+                killFeedText = "WAVE $wave"
+                killFeedAlpha = 2.0f
+                emitHud()
+            }
+        }
+
         for (t in targets) {
             t.hitFlash = (t.hitFlash - dt * 5f).coerceAtLeast(0f)
             t.muzzleFlash = (t.muzzleFlash - dt).coerceAtLeast(0f)
 
             if (t.alive) {
+                t.panicTimer = (t.panicTimer - dt).coerceAtLeast(0f)
                 val dxP = playerX - t.x
                 val dzP = playerZ - t.z
                 val distP = sqrt(dxP * dxP + dzP * dzP).coerceAtLeast(0.01f)
-                val seesPlayer = canEnemiesShoot && distP < 22f && hasLineOfSight(t.x, 1.48f, t.z, playerX, playerY - 0.12f, playerZ)
+                t.losTimer -= dt
+                if (t.losTimer <= 0f) {
+                    t.losTimer = 0.09f
+                    t.cachedSees = canEnemiesShoot && distP < 24f && hasLineOfSight(t.x, 1.48f - t.crouch * 0.24f, t.z, playerX, playerY - 0.12f, playerZ)
+                }
+                val seesPlayer = canEnemiesShoot && t.cachedSees
 
-                if (seesPlayer) {
-                    t.alertTime += dt
-                    t.aimWeight = Math3D.expDecay(t.aimWeight, 1f, 8f, dt)
-                    val targetYaw = atan2(dxP, dzP) * 57.29578f
-                    t.yaw = lerpAngleDeg(t.yaw, targetYaw, 10f * dt)
+                val goalX: Float
+                val goalZ: Float
+                val targetCrouch: Float
+                val speedMul: Float
 
-                    // Subtle tactical strafe/hold while engaging, slows down cleanly to shoot
-                    val moveMod = if (t.alertTime < 0.5f) 0.55f else 0.22f
-                    val u = 0.5f + 0.5f * sin(totalTime * t.patrolSpeed * waveSpeed * moveMod + t.phaseOffset)
-                    val nx = Math3D.lerp(t.homeX, t.endX, u)
-                    val nz = Math3D.lerp(t.homeZ, t.endZ, u)
-                    val stepD = sqrt((nx - t.x) * (nx - t.x) + (nz - t.z) * (nz - t.z))
-                    t.x = nx; t.z = nz
-                    t.walkCycle += (stepD * 6.5f)
-
-                    // Fire bursts after reaction window
-                    if (t.alertTime > 0.55f) {
-                        t.fireTimer -= dt
-                        if (t.fireTimer <= 0f) {
-                            t.fireTimer = (1.15f + Random.nextFloat() * 0.95f) / (1f + (wave - 1) * 0.08f)
-                            enemyFireShot(t, dxP, playerY - 0.15f - 1.32f, dzP, distP)
+                when (t.aiState) {
+                    0 -> { // HIDE in cover (crouched low behind wall/doorframe)
+                        goalX = t.coverX; goalZ = t.coverZ
+                        targetCrouch = 0.72f
+                        speedMul = 1.0f
+                        if (seesPlayer) {
+                            // Player flanked or found them in cover — immediately react and fight back!
+                            t.aiState = 1
+                            t.burstLeft = 1 + Random.nextInt(2)
+                            t.alertTime = 0.16f
+                            t.fireTimer = (0.42f + Random.nextFloat() * 0.20f) / (1f + (wave - 1) * 0.06f)
+                        } else if (canEnemiesShoot) {
+                            t.stateTimer -= dt * (if (t.panicTimer > 0f) 0.45f else 1.0f)
+                            if (t.stateTimer <= 0f) {
+                                t.aiState = 1 // Pop out from cover!
+                                t.burstLeft = 1 + Random.nextInt(2)
+                                t.stateTimer = 1.55f + Random.nextFloat() * 0.75f
+                                t.alertTime = 0f
+                                t.fireTimer = (0.48f + Random.nextFloat() * 0.22f) / (1f + (wave - 1) * 0.06f)
+                            }
                         }
                     }
-                } else {
-                    t.alertTime = 0f
-                    t.aimWeight = Math3D.expDecay(t.aimWeight, 0.15f, 5f, dt)
-                    val prevX = t.x; val prevZ = t.z
-                    val u = 0.5f + 0.5f * sin(totalTime * t.patrolSpeed * waveSpeed + t.phaseOffset)
-                    t.x = Math3D.lerp(t.homeX, t.endX, u)
-                    t.z = Math3D.lerp(t.homeZ, t.endZ, u)
-                    val vx = t.x - prevX
-                    val vz = t.z - prevZ
-                    val spd = sqrt(vx * vx + vz * vz)
-                    if (spd > 0.001f) {
-                        val moveYaw = atan2(vx, vz) * 57.29578f
-                        t.yaw = lerpAngleDeg(t.yaw, moveYaw, 6f * dt)
-                        t.walkCycle += spd * 7.2f
+                    1 -> { // PEEK out to doorway/window, acquire target, shoot burst, then duck back!
+                        goalX = t.peekX; goalZ = t.peekZ
+                        targetCrouch = 0.0f
+                        speedMul = 1.15f
+                        if (seesPlayer) {
+                            t.alertTime += dt
+                            if (t.alertTime > 0.34f) {
+                                t.fireTimer -= dt
+                                if (t.fireTimer <= 0f && t.burstLeft > 0) {
+                                    t.burstLeft--
+                                    t.fireTimer = 0.32f
+                                    enemyFireShot(t, distP)
+                                    if (t.burstLeft <= 0) {
+                                        // Fired burst — immediately duck back behind cover to survive!
+                                        t.aiState = 2
+                                        t.stateTimer = 1.3f + Random.nextFloat() * 1.4f
+                                    }
+                                }
+                            }
+                        } else {
+                            t.stateTimer -= dt
+                            if (t.stateTimer <= 0f) {
+                                t.aiState = 2
+                                t.stateTimer = 1.1f + Random.nextFloat() * 1.3f
+                            }
+                        }
+                    }
+                    else -> { // RETREAT quickly back into cover
+                        goalX = t.coverX; goalZ = t.coverZ
+                        targetCrouch = 0.78f
+                        speedMul = 1.38f
+                        val distCover = sqrt((goalX - t.x) * (goalX - t.x) + (goalZ - t.z) * (goalZ - t.z))
+                        if (distCover < 0.12f) {
+                            t.aiState = 0
+                            t.stateTimer = 1.2f + Random.nextFloat() * 1.5f
+                        }
                     }
                 }
+
+                t.crouch = Math3D.expDecay(t.crouch, targetCrouch, 7.5f, dt)
+                val gx = goalX - t.x
+                val gz = goalZ - t.z
+                val gDist = sqrt(gx * gx + gz * gz)
+                if (gDist > 0.04f) {
+                    val step = minOf(gDist, t.patrolSpeed * waveSpeed * speedMul * dt)
+                    t.x += (gx / gDist) * step
+                    t.z += (gz / gDist) * step
+                    t.walkCycle += step * 7.2f
+                }
+
+                val targetAim = if (seesPlayer || t.aiState == 1) 1.0f else 0.25f
+                t.aimWeight = Math3D.expDecay(t.aimWeight, targetAim, 7.5f, dt)
+                val lookYaw = if (seesPlayer || t.aiState == 1 || gDist < 0.15f) {
+                    atan2(dxP, dzP) * 57.29578f
+                } else {
+                    atan2(gx, gz) * 57.29578f
+                }
+                t.yaw = lerpAngleDeg(t.yaw, lookYaw, 9.5f * dt)
             } else {
-                // Multi-stage physics-driven ragdoll collapse onto floor!
+                // Multi-stage physics-driven ragdoll collapse onto floor (remains down until wave clears!)
                 t.fallVel += 420f * dt
                 val targetAngle = 86f
                 t.fallAngle = (t.fallAngle + t.fallVel * dt).coerceAtMost(targetAngle)
@@ -861,20 +990,6 @@ class GameEngine(context: Context) {
                 t.headSnap = Math3D.lerp(0f, -t.fallDirSign * 28f, Math3D.smoothstep(prog * 1.8f))
                 t.armDrop = Math3D.smoothstep(prog * 1.2f)
                 t.legFold = Math3D.smoothstep(prog * 1.3f)
-
-                t.respawnTimer -= dt
-                if (t.respawnTimer <= 0f) {
-                    // Respawn fresh reinforcement at patrol anchor
-                    t.alive = true
-                    t.hp = 1f
-                    t.x = t.homeX; t.z = t.homeZ
-                    t.fallAngle = 0f; t.fallVel = 0f
-                    t.fallRoll = 0f; t.fallYaw = 0f
-                    t.crumpleY = 0f; t.headSnap = 0f
-                    t.armDrop = 0f; t.legFold = 0f
-                    t.alertTime = 0f
-                    t.fireTimer = 1.2f + Random.nextFloat() * 0.8f
-                }
             }
         }
         for (dr in drums) {
@@ -885,13 +1000,15 @@ class GameEngine(context: Context) {
         }
     }
 
-    private fun enemyFireShot(t: TacticalTarget, dx: Float, dy: Float, dz: Float, dist: Float) {
+    private fun enemyFireShot(t: TacticalTarget, dist: Float) {
+        // Double-check live LOS right as trigger pulls so player stepping into cover is protected
+        if (!hasLineOfSight(t.x, 1.48f - t.crouch * 0.24f, t.z, playerX, playerY - 0.12f, playerZ)) return
         t.muzzleFlash = 0.065f
         soundEngine.playM4Shot(suppressed = false)
         val fx = sin(t.yaw * Math3D.DEG_TO_RAD)
         val fz = cos(t.yaw * Math3D.DEG_TO_RAD)
         val muzzleX = t.x + fx * 0.55f
-        val muzzleY = 1.32f
+        val muzzleY = 1.32f - t.crouch * 0.24f
         val muzzleZ = t.z + fz * 0.55f
 
         val miss = (Random.nextFloat() * 2f - 1f) * (0.28f + dist * 0.025f)
@@ -900,19 +1017,20 @@ class GameEngine(context: Context) {
         val tz = playerZ + miss * 0.6f
         spawnTracer(muzzleX, muzzleY, muzzleZ, tx, ty, tz, isEnemy = true)
 
-        // Check if shot hits player (closer enemies hit more reliably, fair tactical gunplay!)
-        val hitChance = (0.42f - dist * 0.015f).coerceIn(0.14f, 0.42f)
+        // Realistic 1-shot player lethality! Moving/crouching reduces enemy hit probability.
+        var hitChance = (0.30f - dist * 0.011f).coerceIn(0.10f, 0.28f)
+        val pSpeed = sqrt(moveVelX * moveVelX + moveVelZ * moveVelZ)
+        if (pSpeed > 1.2f) hitChance *= 0.62f
+        if (isCrouching) hitChance *= 0.68f
         if (Random.nextFloat() < hitChance) {
-            playerHp = (playerHp - 13f).coerceAtLeast(0f)
+            playerHp = 0f
             damageFlash = 1.0f
             timeSinceHit = 0f
-            animator.addLookSway((Random.nextFloat() * 2f - 1f) * 3.5f, -4.0f)
-            if (playerHp <= 0f) {
-                phase = GamePhase.GAME_OVER
-                isFiringHeld = false
-                killFeedText = "DOWNED"
-                killFeedAlpha = 2.0f
-            }
+            animator.addLookSway((Random.nextFloat() * 2f - 1f) * 5.0f, -7.5f)
+            phase = GamePhase.GAME_OVER
+            isFiringHeld = false
+            killFeedText = "KIA"
+            killFeedAlpha = 2.0f
             emitHud()
         }
     }
