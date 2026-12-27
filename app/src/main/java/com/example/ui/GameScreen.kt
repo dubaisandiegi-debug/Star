@@ -597,6 +597,7 @@ private fun GameplayHud(
             TacticalRoundButton(
                 active = hud.isAds,
                 onClick = { engine.toggleAds() },
+                onLookDrag = { dx, dy -> engine.addLookDelta(dx, dy) },
                 contentDescription = stringResource(R.string.cd_ads),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -624,6 +625,7 @@ private fun GameplayHud(
                     active = false,
                     highlight = lowAmmo,
                     onClick = { engine.triggerReload() },
+                    onLookDrag = { dx, dy -> engine.addLookDelta(dx, dy) },
                     contentDescription = stringResource(R.string.cd_reload),
                     modifier = Modifier.testTag("reload_button")
                 ) {
@@ -650,6 +652,7 @@ private fun GameplayHud(
             TacticalRoundButton(
                 active = hud.isCrouching,
                 onClick = { engine.toggleCrouch() },
+                onLookDrag = { dx, dy -> engine.addLookDelta(dx, dy) },
                 contentDescription = stringResource(R.string.cd_crouch),
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -899,19 +902,45 @@ private fun TacticalRoundButton(
     active: Boolean,
     highlight: Boolean = false,
     onClick: () -> Unit,
+    onLookDrag: (Float, Float) -> Unit = { _, _ -> },
     contentDescription: String,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val bg = if (active) AmberGold else HudGlassBg
     val border = if (active || highlight) AmberGold else HudGlassBorder
+    val slopPx = with(LocalDensity.current) { 12.dp.toPx() }
     Surface(
         shape = CircleShape,
         color = bg,
         modifier = modifier
             .size(50.dp)
             .border(1.5.dp, border, CircleShape)
-            .clickable(onClickLabel = contentDescription, onClick = onClick)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val pointerId = down.id
+                    var totalMoved = 0f
+                    var canceled = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        val delta = change.position - change.previousPosition
+                        if (delta.x != 0f || delta.y != 0f) {
+                            totalMoved += sqrt(delta.x * delta.x + delta.y * delta.y)
+                            onLookDrag(delta.x, delta.y)
+                        }
+                        change.consume()
+                    }
+                    if (!canceled && totalMoved < slopPx) {
+                        onClick()
+                    }
+                }
+            }
     ) {
         Box(contentAlignment = Alignment.Center) {
             content()

@@ -73,11 +73,12 @@
     border: 2.5px solid rgba(255, 179, 0, 0.96); pointer-events: none;
   }
 
-  /* Right Action Cluster */
+  /* Right Action Cluster (empty space passes through to right-side camera look!) */
   #rightCluster {
     position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(68px, calc(env(safe-area-inset-bottom) + 58px));
-    width: 196px; height: 168px;
+    width: 196px; height: 168px; pointer-events: none;
   }
+  #rightCluster > * { pointer-events: auto; }
   #btnFire {
     position: absolute; right: 0; bottom: 0; width: 84px; height: 84px; border-radius: 50%;
     background: rgba(18, 22, 28, 0.62); border: 2.5px solid var(--amber); color: var(--amber);
@@ -115,7 +116,7 @@
   #ammoBox {
     background: rgba(18, 22, 28, 0.62); border: 1px solid rgba(200, 212, 224, 0.24); border-radius: 6px;
     padding: 5px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; display: flex; align-items: baseline; gap: 5px;
-    backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px); pointer-events: none;
   }
   #ammoMag { font-size: 24px; font-weight: 800; color: var(--white); }
   #ammoRes { font-size: 13px; color: var(--muted); }
@@ -196,7 +197,7 @@
 
   <div id="joystick" class="interactive"><div id="joyThumb"></div></div>
 
-  <div id="rightCluster" class="interactive">
+  <div id="rightCluster">
     <button id="btnAds" class="rnd-btn">ADS</button>
     <button id="btnCrouch" class="rnd-btn">CR</button>
     <button id="btnReload" class="rnd-btn">
@@ -2008,7 +2009,7 @@ function computeLeanRollForTarget(t, targetX, targetZ) {
   const len = Math.max(0.01, Math.hypot(fx, fz));
   const rx = fz / len, rz = -fx / len;
   const dot = (t.px - t.cx) * rx + (t.pz - t.cz) * rz;
-  return dot >= 0 ? -16 : 16;
+  return dot >= 0 ? -11.5 : 11.5;
 }
 function makeEnemy(s, nodeIdx, idx) {
   const faceAngle = Math.atan2(G.px - s.cx, G.pz - s.cz) * 57.29578;
@@ -2105,34 +2106,34 @@ function fireWeapon() {
   const supp = (w === 'M4A1' && A.m4Supp) || w === 'USPS';
   if (w === 'M4A1') sound.playM4(supp); else sound.playPistol();
 
-  const adsM = A.adsB > 0.5 ? 0.42 : 1.0, supM = supp ? 0.80 : 1.0;
+  const adsM = A.adsB > 0.5 ? 0.46 : 1.0, supM = supp ? 0.80 : 1.0;
   if (w === 'M4A1') {
     A.m4Dust = true;
-    A.spKickZ[1] += (A.adsB > 0.5 ? 1.44 : 1.66) * supM;
-    A.spKickP[1] += 116 * adsM * supM;
-    const hz = (Math.random()*2-1)*0.85*adsM;
-    A.spKickR[1] += -10 * adsM * supM + hz * 40; A.spKickY[1] += hz * 18;
+    A.spKickZ[1] += (A.adsB > 0.5 ? 1.15 : 1.38) * supM;
+    A.spKickP[1] += 88 * adsM * supM;
+    const hz = (Math.random()*2-1)*0.72*adsM;
+    A.spKickR[1] += -6 * adsM * supM + hz * 28; A.spKickY[1] += hz * 14;
     A.boltC = 1; A.trigPull = 1;
-    A.recP = Math.min(11.5, A.recP + 1.56*adsM*supM);
-    A.recY = clamp(A.recY + (Math.random()*2-1)*0.40*adsM, -3.8, 3.8);
-    A.spCamImpP[1] += 26.0*adsM*supM; A.spCamImpR[1] += hz*16;
-    A.spCamBack[1] += 1.02*adsM*supM; A.spCrouchDip[1] -= 0.16*adsM*supM;
-    A.braceT = Math.min(1.0, A.braceT + 0.36*supM);
-    A.shakeE = Math.min(1.40, A.shakeE + 0.68*supM);
-    A.fovOff = Math.min(4.4, A.fovOff + 1.72*supM); A.autoZoom = Math.min(2.2, A.autoZoom + 0.58);
+    A.recP = Math.min(9.5, A.recP + 1.35*adsM*supM);
+    A.recY = clamp(A.recY + (Math.random()*2-1)*0.34*adsM, -3.2, 3.2);
+    A.spCamImpP[1] += 18.0*adsM*supM; A.spCamImpR[1] += hz*10;
+    A.spCamBack[1] += 0.46*adsM*supM; A.spCrouchDip[1] -= 0.09*adsM*supM;
+    A.braceT = Math.min(0.9, A.braceT + 0.28*supM);
+    A.shakeE = Math.min(0.78, A.shakeE + 0.36*supM);
+    A.fovOff = Math.min(1.8, A.fovOff + 0.55*supM);
   } else {
-    A.spKickZ[1] += 1.12 * adsM;
-    A.spKickP[1] += 138 * adsM;
-    const hz = (Math.random()*2-1)*1.0*adsM;
-    A.spKickR[1] += hz * 52;
+    A.spKickZ[1] += 0.92 * adsM;
+    A.spKickP[1] += 108 * adsM;
+    const hz = (Math.random()*2-1)*0.85*adsM;
+    A.spKickR[1] += hz * 36;
     A.boltC = 1; A.trigPull = 1;
-    A.recP = Math.min(9.0, A.recP + 1.24*adsM);
-    A.recY = clamp(A.recY + (Math.random()*2-1)*0.30*adsM, -2.8, 2.8);
-    A.spCamImpP[1] += 20.0*adsM; A.spCamImpR[1] += hz*14;
-    A.spCamBack[1] += 0.48*adsM; A.spCrouchDip[1] -= 0.08*adsM;
-    A.braceT = Math.min(0.75, A.braceT + 0.22);
-    A.shakeE = Math.min(1.1, A.shakeE + 0.52);
-    A.fovOff = Math.min(3.2, A.fovOff + 1.25); A.autoZoom = Math.min(1.8, A.autoZoom + 0.45);
+    A.recP = Math.min(7.5, A.recP + 1.05*adsM);
+    A.recY = clamp(A.recY + (Math.random()*2-1)*0.26*adsM, -2.4, 2.4);
+    A.spCamImpP[1] += 14.0*adsM; A.spCamImpR[1] += hz*8;
+    A.spCamBack[1] += 0.26*adsM; A.spCrouchDip[1] -= 0.05*adsM;
+    A.braceT = Math.min(0.65, A.braceT + 0.18);
+    A.shakeE = Math.min(0.62, A.shakeE + 0.28);
+    A.fovOff = Math.min(1.2, A.fovOff + 0.40);
   }
 
   G.flashT = supp ? 0.025 : 0.052; G.flashS = supp ? 0.42 : 0.85 + Math.random()*0.45;
@@ -2277,105 +2278,99 @@ function spawnSmoke(x,y,z,big) {
 
 function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   A.idleT += dt;
-  A.shakePh += dt * 42;
+  A.shakePh += dt * 18;
 
   // Detect crouch transition for realistic knee-bend weight dip
   if (G.crouch !== A.lastCrouch) {
     A.lastCrouch = G.crouch;
-    A.spCrouchDip[1] += G.crouch ? -0.45 : 0.42;
-    A.spCamImpP[1] += G.crouch ? -14 : 12;
-    A.spKickR[1] += G.crouch ? -26 : 22;
+    A.spCrouchDip[1] += G.crouch ? -0.34 : 0.30;
+    A.spCamImpP[1] += G.crouch ? -9 : 7;
+    A.spKickR[1] += G.crouch ? -10 : 8;
   }
 
   const effAds = G.ads && !A.reloading && !A.switching && !A.togglingSupp && !A.inspecting && G.weapon !== 'KARAMBIT';
-  const prevAds = A.adsB;
-  A.adsB = expDecay(A.adsB, effAds ? 1 : 0, 13.5, dt);
-  const adsVel = (A.adsB - prevAds) / Math.max(dt, 0.001);
-  springStep(A.spAdsArc, adsVel * 0.0042, 195, 19, dt);
-  A.crouchB = expDecay(A.crouchB, G.crouch ? 1 : 0, 9, dt);
+  A.adsB = expDecay(A.adsB, effAds ? 1 : 0, 12.0, dt);
+  const adsArc = A.adsB * (1 - A.adsB) * 4;
+  A.crouchB = expDecay(A.crouchB, G.crouch ? 1 : 0, 8.5, dt);
 
-  // Smooth mass-spring-damper inertia sway, corner turn lag & strafe lean
-  springStep(A.spSwayX, 0, 135, 16.5, dt);
-  springStep(A.spSwayY, 0, 140, 17.0, dt);
-  springStep(A.spStrafeX, -strafeInput * 0.011 * (1 - A.adsB * 0.65), 115, 15, dt);
-  springStep(A.spStrafeRoll, -strafeInput * (effAds ? 0.35 : 1.15), 105, 14.5, dt);
-  springStep(A.spCrouchDip, 0, 145, 15.5, dt);
+  // Critically-damped inertia sway & subtle strafe lean (zero rubbery bounce!)
+  springStep(A.spSwayX, 0, 110, 21.0, dt);
+  springStep(A.spSwayY, 0, 115, 21.5, dt);
+  springStep(A.spStrafeX, -strafeInput * 0.008 * (1 - A.adsB * 0.7), 110, 21.0, dt);
+  springStep(A.spStrafeRoll, -strafeInput * (effAds ? 0.25 : 0.85), 100, 20.0, dt);
+  springStep(A.spCrouchDip, 0, 120, 22.0, dt);
 
-  // Continuous grounded figure-8 tactical stride (never snaps/freezes mid-step!)
-  A.moveB = expDecay(A.moveB, clamp(moveLen, 0, 1), 9.0, dt);
-  const strideFreq = G.crouch ? 6.4 : (effAds ? 7.2 : 9.4);
-  A.walkC += dt * strideFreq * (0.18 + A.moveB * 0.82);
-  const bobScale = A.moveB * (1 - A.adsB * 0.78);
-  const bobX = Math.sin(A.walkC * 0.5) * 0.0095 * bobScale;
+  // Grounded walking gait (only advances while moving; settles smoothly on stop)
+  A.moveB = expDecay(A.moveB, clamp(moveLen, 0, 1), 9.5, dt);
+  const strideFreq = G.crouch ? 6.2 : (effAds ? 7.0 : 9.0);
+  A.walkC += dt * strideFreq * A.moveB;
+  const bobScale = A.moveB * (1 - A.adsB * 0.82);
+  const bobX = Math.sin(A.walkC * 0.5) * 0.0055 * bobScale;
   const stepRaw = Math.sin(A.walkC);
-  const bobY = (stepRaw * 0.5 + Math.sin(A.walkC * 2) * 0.14) * 0.0095 * bobScale;
-  const bobZ = -Math.abs(Math.cos(A.walkC * 0.5)) * 0.006 * bobScale * (0.5 + Math.abs(forwardInput) * 0.5);
-  const bobRoll = Math.cos(A.walkC * 0.5) * 1.15 * bobScale;
+  const bobY = -Math.abs(stepRaw) * 0.0065 * bobScale + Math.sin(A.walkC * 2) * 0.0012 * bobScale;
+  const bobZ = -Math.abs(Math.cos(A.walkC * 0.5)) * 0.0038 * bobScale * (0.4 + Math.abs(forwardInput) * 0.6);
+  const bobRoll = Math.cos(A.walkC * 0.5) * 0.55 * bobScale;
 
-  // Organic 3-frequency handheld muscle breathing
-  const brScale = effAds ? (G.crouch ? 0.14 : 0.24) : 0.90;
-  const breatheX = (Math.sin(A.idleT * 0.83) * 0.65 + Math.sin(A.idleT * 1.71 + 1.2) * 0.35) * 0.0022 * brScale;
-  const breatheY = (Math.cos(A.idleT * 1.42) * 0.7 + Math.sin(A.idleT * 2.33 + 0.6) * 0.3) * 0.0030 * brScale;
-  const breatheR = Math.sin(A.idleT * 0.67 + 0.4) * 0.42 * brScale;
+  // Subtle organic 3-frequency human breathing drift
+  const brScale = effAds ? (G.crouch ? 0.12 : 0.20) : 0.75;
+  const breatheX = (Math.sin(A.idleT * 0.83) * 0.65 + Math.sin(A.idleT * 1.71 + 1.2) * 0.35) * 0.0014 * brScale;
+  const breatheY = (Math.cos(A.idleT * 1.32) * 0.7 + Math.sin(A.idleT * 2.13 + 0.6) * 0.3) * 0.0020 * brScale;
+  const breatheR = Math.sin(A.idleT * 0.67 + 0.4) * 0.28 * brScale;
 
-  // Under-damped mass-spring-damper recoil & asymmetric shoulder-bracing oscillators
-  springStep(A.spKickZ, 0, 212, 20.5, dt);
-  springStep(A.spKickP, 0, 198, 18.5, dt);
-  springStep(A.spKickY, 0, 198, 18.5, dt);
-  springStep(A.spKickR, 0, 195, 18.2, dt);
-  A.bracePh += dt * (11 + A.braceT * 7);
-  A.braceT = expDecay(A.braceT, 0, 3.6, dt);
-  springStep(A.spCamBack, 0, A.spCamBack[1]>0 ? 125 : 210, A.spCamBack[1]>0 ? 14.0 : 21.0, dt);
-  A.camPushZ = clamp(A.spCamBack[0], 0, 0.088);
-  springStep(A.spCamImpP, 0, 175, 18, dt);
-  springStep(A.spCamImpY, 0, 170, 18, dt);
-  springStep(A.spCamImpR, 0, 160, 17.5, dt);
+  // Critically-damped crisp shoulder recoil (punches back firmly and returns cleanly!)
+  springStep(A.spKickZ, 0, 240, 30.5, dt);
+  springStep(A.spKickP, 0, 220, 29.0, dt);
+  springStep(A.spKickY, 0, 210, 28.5, dt);
+  springStep(A.spKickR, 0, 210, 28.5, dt);
+  A.braceT = expDecay(A.braceT, 0, 5.2, dt);
+  springStep(A.spCamBack, 0, A.spCamBack[1]>0 ? 150 : 220, A.spCamBack[1]>0 ? 24.0 : 29.5, dt);
+  A.camPushZ = clamp(A.spCamBack[0], 0, 0.036);
+  springStep(A.spCamImpP, 0, 185, 27.0, dt);
+  springStep(A.spCamImpY, 0, 180, 26.8, dt);
+  springStep(A.spCamImpR, 0, 175, 26.4, dt);
 
   A.boltC = expDecay(A.boltC, 0, 22, dt); A.trigPull = expDecay(A.trigPull, 0, 26, dt);
-  A.shakeE = expDecay(A.shakeE, 0, A.reloading ? 32.0 : 11.5, dt); A.fovOff = expDecay(A.fovOff, 0, 12.0, dt);
-  A.hsZoom = expDecay(A.hsZoom, 0, 8.5, dt); A.autoZoom = expDecay(A.autoZoom, 0, 6.2, dt);
+  A.shakeE = expDecay(A.shakeE, 0, A.reloading ? 32.0 : 12.5, dt); A.fovOff = expDecay(A.fovOff, 0, 14.0, dt);
+  A.hsZoom = expDecay(A.hsZoom, 0, 8.5, dt); A.autoZoom = 0;
 
-  const braceCounterP = -A.braceT * 0.48 * (0.65 + 0.35 * Math.sin(A.bracePh));
-  A.camP = expDecay(A.camP, A.recP, 22, dt) + A.spCamImpP[0] + braceCounterP;
-  A.camY = expDecay(A.camY, A.recY, 22, dt) + A.spCamImpY[0];
-  A.recP = expDecay(A.recP, 0, 6.2, dt); A.recY = expDecay(A.recY, 0, 7.6, dt);
+  A.camP = expDecay(A.camP, A.recP, 24, dt) + A.spCamImpP[0];
+  A.camY = expDecay(A.camY, A.recY, 24, dt) + A.spCamImpY[0];
+  A.recP = expDecay(A.recP, 0, 7.2, dt); A.recY = expDecay(A.recY, 0, 8.4, dt);
 
-  // Smooth multi-frequency harmonic camera shake (silenced cleanly while reloading so screen stays rock-steady!)
   const shakeMul = A.reloading ? 0.0 : 1.0;
-  const shX = (Math.sin(A.shakePh * 1.13) * 0.65 + Math.cos(A.shakePh * 2.41) * 0.35) * A.shakeE * 0.010 * shakeMul;
-  const shY = (Math.cos(A.shakePh * 1.47) * 0.7 + Math.sin(A.shakePh * 2.89) * 0.3) * A.shakeE * 0.011 * shakeMul;
-  const camBobY = (stepRaw * 0.5 + Math.sin(A.walkC * 2) * 0.14) * 0.013 * A.moveB * (1 - A.adsB * 0.65);
-  const camBobR = Math.cos(A.walkC * 0.5) * 0.34 * A.moveB * (1 - A.adsB * 0.65);
-  const braceRoll = Math.sin(A.bracePh * 0.7) * A.braceT * 0.65 * shakeMul;
-  A.shakeX = shX + bobX * 0.28;
-  A.shakeY = shY + camBobY + A.spCrouchDip[0] * 0.052 - A.braceT * 0.006 * shakeMul;
-  A.roll = A.spStrafeRoll[0] * 0.45 + camBobR + A.spCamImpR[0] + braceRoll;
+  const shX = Math.sin(A.shakePh * 1.13) * A.shakeE * 0.0045 * shakeMul;
+  const shY = Math.cos(A.shakePh * 1.37) * A.shakeE * 0.0050 * shakeMul;
+  const camBobY = (-Math.abs(stepRaw) * 0.008 + Math.sin(A.walkC * 2) * 0.0014) * A.moveB * (1 - A.adsB * 0.72);
+  const camBobR = Math.cos(A.walkC * 0.5) * 0.20 * A.moveB * (1 - A.adsB * 0.75);
+  A.shakeX = shX + bobX * 0.22;
+  A.shakeY = shY + camBobY + A.spCrouchDip[0] * 0.045;
+  A.roll = A.spStrafeRoll[0] * 0.35 + camBobR + A.spCamImpR[0];
 
   let bx=0,by=0,bz=0,brx=0,bry=0,brz=0;
   if (G.weapon==='M4A1') {
     if (titleMode) {
-      bx=0.06+Math.sin(A.idleT*0.42)*0.018; by=-0.122+Math.cos(A.idleT*0.58)*0.008; bz=-0.34;
-      brx=4+Math.sin(A.idleT*0.38)*1.4; bry=-18+Math.cos(A.idleT*0.32)*5.5; brz=-12;
+      bx=0.09+Math.sin(A.idleT*0.42)*0.015; by=-0.118+Math.cos(A.idleT*0.58)*0.007; bz=-0.32;
+      brx=3+Math.sin(A.idleT*0.38)*1.2; bry=-14+Math.cos(A.idleT*0.32)*4.5; brz=-8;
     } else {
       const moveTuck = A.moveB * (1 - A.adsB);
-      const crouchCant = A.crouchB * (1 - A.adsB) * 5.0;
-      bx = lerp(0.064, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.010;
-      by = lerp(-0.092, -0.080, A.adsB) - moveTuck * 0.008 + A.spAdsArc[0] * 0.65;
-      bz = lerp(-0.268, -0.186, A.adsB) - moveTuck * 0.014;
-      brx = -2.5 * (1 - A.adsB) - moveTuck * 2.0;
-      bry = lerp(13.0, 0, A.adsB) + moveTuck * 2.5;
-      brz = lerp(24.0, 0, A.adsB) + moveTuck * 4.5 + crouchCant + bobRoll + A.spStrafeRoll[0] * 1.45 - A.spAdsArc[0] * 38;
+      const crouchCant = A.crouchB * (1 - A.adsB) * 3.5;
+      bx = lerp(0.118, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.008;
+      by = lerp(-0.118, -0.080, A.adsB) - moveTuck * 0.005 + adsArc * 0.007;
+      bz = lerp(-0.295, -0.190, A.adsB) - moveTuck * 0.010;
+      brx = -1.5 * (1 - A.adsB) - moveTuck * 1.4;
+      bry = lerp(4.5, 0, A.adsB) + moveTuck * 1.6 + adsArc * 2.5;
+      brz = lerp(7.5, 0, A.adsB) + moveTuck * 2.2 + crouchCant + bobRoll + A.spStrafeRoll[0] * 1.15 - adsArc * 5.0;
     }
   } else if (G.weapon==='USPS') {
     const moveTuck = A.moveB * (1 - A.adsB);
-    bx = lerp(0.086, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.008;
-    by = lerp(-0.088, -0.044, A.adsB) - moveTuck * 0.006 + A.spAdsArc[0] * 0.45;
-    bz = lerp(-0.292, -0.252, A.adsB) - moveTuck * 0.010;
-    bry = lerp(9.0, 0, A.adsB) + moveTuck * 1.8;
-    brz = lerp(16.0, 0, A.adsB) + moveTuck * 3.5 + bobRoll * 1.1 + A.spStrafeRoll[0] * 1.35 - A.spAdsArc[0] * 26;
+    bx = lerp(0.115, 0, A.adsB) + A.spStrafeX[0] - moveTuck * 0.006;
+    by = lerp(-0.105, -0.044, A.adsB) - moveTuck * 0.004 + adsArc * 0.005;
+    bz = lerp(-0.290, -0.252, A.adsB) - moveTuck * 0.008;
+    bry = lerp(3.5, 0, A.adsB) + moveTuck * 1.2 + adsArc * 2.0;
+    brz = lerp(5.5, 0, A.adsB) + moveTuck * 1.8 + bobRoll * 0.85 + A.spStrafeRoll[0] * 1.10 - adsArc * 4.0;
   } else {
     bx = 0.185 + A.spStrafeX[0]; by = -0.125; bz = -0.305;
-    brx = 12; bry = 22; brz = -16 + bobRoll * 1.2 + A.spStrafeRoll[0] * 1.4;
+    brx = 12; bry = 22; brz = -16 + bobRoll * 1.0 + A.spStrafeRoll[0] * 1.2;
   }
 
   A.magX=A.magY=A.magZ=A.magRX=A.magRY=A.magRZ=0;
@@ -2487,16 +2482,16 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   }
 
   const sc = 1 - A.adsB * 0.78;
-  const sx = clamp(A.spSwayX[0], -0.018, 0.018);
-  const sy = clamp(A.spSwayY[0], -0.014, 0.014);
-  const braceLeanZ = -A.braceT * 0.008;
-  const braceLeanP = -A.braceT * 1.45;
-  A.px = bx + bobX + breatheX + sx * sc;
-  A.py = by + bobY + breatheY + sy * sc + A.spCrouchDip[0] * 0.016 + A.spKickZ[0] * 0.022 + A.spKickP[0] * 0.00075;
+  const sx = clamp(A.spSwayX[0], -0.022, 0.022);
+  const sy = clamp(A.spSwayY[0], -0.016, 0.016);
+  const braceLeanZ = -A.braceT * 0.005;
+  const braceLeanP = -A.braceT * 0.85;
+  A.px = bx + bobX + breatheX + sx * 0.72 * sc;
+  A.py = by + bobY + breatheY + sy * 0.58 * sc + A.spCrouchDip[0] * 0.014 + A.spKickZ[0] * 0.014 + A.spKickP[0] * 0.00045;
   A.pz = bz + bobZ + A.spKickZ[0] + braceLeanZ;
-  A.rx = brx + A.spKickP[0] + braceLeanP + sy * 64 * sc + breatheR * 0.35;
-  A.ry = bry + A.spKickY[0] + sx * -88 * sc;
-  A.rz = brz + A.spKickR[0] + breatheR + sx * 360 * (1 - A.adsB * 0.55);
+  A.rx = brx + A.spKickP[0] + braceLeanP + sy * 48 * sc + breatheR * 0.30;
+  A.ry = bry + A.spKickY[0] + sx * -60 * sc;
+  A.rz = brz + A.spKickR[0] + breatheR + sx * 145 * (1 - A.adsB * 0.62);
 }
 
 // === RENDER LOOP ===
@@ -2551,18 +2546,26 @@ let lookTouchId = null, lastLX = 0, lastLY = 0;
 
 function onLookDelta(dx, dy) {
   if (G.phase !== 'PLAYING') return;
-  const cdx = clamp(dx, -65, 65), cdy = clamp(dy, -65, 65);
-  const sc = 0.14 * G.sens * (G.ads ? 0.58 : 1.0);
+  const cdx = clamp(dx, -90, 90), cdy = clamp(dy, -90, 90);
+  const sc = 0.22 * G.sens * (G.ads ? 0.55 : 1.0);
   G.yaw += cdx * sc;
   G.pitch = clamp(G.pitch - cdy * sc, -55, 65);
-  A.spSwayX[1] = clamp(A.spSwayX[1] - cdx * sc * 0.038, -0.18, 0.18);
-  A.spSwayY[1] = clamp(A.spSwayY[1] + cdy * sc * 0.028, -0.14, 0.14);
+  A.spSwayX[1] = clamp(A.spSwayX[1] - cdx * sc * 0.042, -0.22, 0.22);
+  A.spSwayY[1] = clamp(A.spSwayY[1] + cdy * sc * 0.032, -0.16, 0.16);
 }
 
+let lookStartLeft = false;
 canvas.addEventListener('touchstart', (e) => {
   if (G.phase !== 'PLAYING' || e.target !== canvas) return;
+  const rightCut = window.innerWidth * 0.30;
   for (const t of e.changedTouches) {
-    if (lookTouchId === null) { lookTouchId = t.identifier; lastLX = t.clientX; lastLY = t.clientY; break; }
+    if (lookTouchId === null || (t.clientX >= rightCut && lookStartLeft)) {
+      if (t.clientX >= window.innerWidth * 0.22) {
+        lookTouchId = t.identifier; lastLX = t.clientX; lastLY = t.clientY;
+        lookStartLeft = t.clientX < rightCut;
+        break;
+      }
+    }
   }
 }, {passive:true});
 canvas.addEventListener('touchmove', (e) => {
@@ -2574,9 +2577,11 @@ canvas.addEventListener('touchmove', (e) => {
     }
   }
 }, {passive:true});
-canvas.addEventListener('touchend', (e) => {
-  for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null;
-});
+const endLookTouch = (e) => {
+  for (const t of e.changedTouches) if (t.identifier === lookTouchId) { lookTouchId = null; lookStartLeft = false; }
+};
+canvas.addEventListener('touchend', endLookTouch);
+canvas.addEventListener('touchcancel', endLookTouch);
 
 canvas.addEventListener('mousedown', (e) => {
   if (G.phase !== 'PLAYING') return;
@@ -2667,9 +2672,43 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 window.addEventListener('mouseup', () => { fireMouseDrag = false; });
-document.getElementById('btnAds').onclick = () => { G.ads = !G.ads; };
-document.getElementById('btnCrouch').onclick = () => { G.crouch = !G.crouch; };
-document.getElementById('btnReload').onclick = () => triggerReload();
+function bindLookDragButton(el, onTap) {
+  let tid = null, lx = 0, ly = 0, moved = 0;
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const t = e.changedTouches[0];
+    tid = t.identifier; lx = t.clientX; ly = t.clientY; moved = 0;
+  }, {passive:false});
+  el.addEventListener('touchmove', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (G.phase !== 'PLAYING') return;
+    for (const t of e.changedTouches) {
+      if (t.identifier === tid) {
+        const dx = t.clientX - lx, dy = t.clientY - ly;
+        moved += Math.hypot(dx, dy);
+        onLookDelta(dx, dy);
+        lx = t.clientX; ly = t.clientY;
+      }
+    }
+  }, {passive:false});
+  const endB = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    for (const t of e.changedTouches) {
+      if (t.identifier === tid) {
+        tid = null;
+        if (moved < 12) onTap();
+      }
+    }
+  };
+  el.addEventListener('touchend', endB, {passive:false});
+  el.addEventListener('touchcancel', (e) => {
+    for (const t of e.changedTouches) if (t.identifier === tid) tid = null;
+  }, {passive:false});
+  el.onclick = onTap;
+}
+bindLookDragButton(document.getElementById('btnAds'), () => { G.ads = !G.ads; });
+bindLookDragButton(document.getElementById('btnCrouch'), () => { G.crouch = !G.crouch; });
+bindLookDragButton(document.getElementById('btnReload'), () => triggerReload());
 document.getElementById('wM4').onclick = () => switchWeapon('M4A1');
 document.getElementById('wUsp').onclick = () => switchWeapon('USPS');
 document.getElementById('wKnife').onclick = () => switchWeapon('KARAMBIT');
@@ -2836,6 +2875,7 @@ function updateWorld(dt, canEnemiesShoot) {
       let goalX = t.cx, goalZ = t.cz, targetCrouch = 0.86, targetLeanDeg = 0, targetTorsoDeg = 8, speedMul = 1.0;
 
       if (t.aiState === 0) {
+        goalX = t.cx; goalZ = t.cz; targetCrouch = 0.84; targetLeanDeg = 0; targetTorsoDeg = 6; speedMul = 0.92;
         if (sees) {
           t.aiState = 1; t.burstLeft = 1 + Math.floor(Math.random()*2); t.alertTime = 0.16;
           t.fireTimer = (0.38 + Math.random()*0.22) / (1 + (G.wave - 1)*0.06);
@@ -2861,7 +2901,7 @@ function updateWorld(dt, canEnemiesShoot) {
           }
         }
       } else if (t.aiState === 1) {
-        goalX = t.px; goalZ = t.pz; targetCrouch = 0.28; targetLeanDeg = computeLeanRollForTarget(t, G.px, G.pz); targetTorsoDeg = 12; speedMul = 1.15;
+        goalX = t.px; goalZ = t.pz; targetCrouch = 0.22; targetLeanDeg = computeLeanRollForTarget(t, G.px, G.pz); targetTorsoDeg = 8; speedMul = 1.08;
         if (sees) {
           t.alertTime += dt;
           if (t.alertTime > 0.30) {
@@ -2877,31 +2917,34 @@ function updateWorld(dt, canEnemiesShoot) {
           if (t.stateTimer <= 0) { t.aiState = 2; t.peekCount++; t.stateTimer = 1.0 + Math.random()*1.1; }
         }
       } else if (t.aiState === 2) {
-        goalX = t.cx; goalZ = t.cz; targetCrouch = 0.90; targetLeanDeg = 0; targetTorsoDeg = 16; speedMul = 1.42;
+        goalX = t.cx; goalZ = t.cz; targetCrouch = 0.88; targetLeanDeg = 0; targetTorsoDeg = 11; speedMul = 1.32;
         if (Math.hypot(goalX - t.x, goalZ - t.z) < 0.14) { t.aiState = 0; t.stateTimer = 1.0 + Math.random()*1.3; }
       } else {
-        goalX = t.cx; goalZ = t.cz; targetCrouch = 0.22; targetLeanDeg = 0; targetTorsoDeg = 18; speedMul = 1.48;
+        goalX = t.cx; goalZ = t.cz; targetCrouch = 0.16; targetLeanDeg = 0; targetTorsoDeg = 12; speedMul = 1.38;
         t.stateTimer -= dt;
         if (Math.hypot(goalX - t.x, goalZ - t.z) < 0.16 || t.stateTimer <= 0) { t.aiState = 0; t.stateTimer = 0.7 + Math.random()*0.9; }
       }
 
-      t.crouch = expDecay(t.crouch, targetCrouch, 7.5, dt);
-      t.leanRoll = expDecay(t.leanRoll, targetLeanDeg, 8.2, dt);
-      t.torsoLean = expDecay(t.torsoLean, targetTorsoDeg, 7.5, dt);
+      t.ph += dt * 1.9;
+      t.crouch = expDecay(t.crouch, targetCrouch, 5.8, dt);
+      t.leanRoll = expDecay(t.leanRoll, targetLeanDeg, 6.8, dt);
+      t.torsoLean = expDecay(t.torsoLean, targetTorsoDeg, 6.2, dt);
 
       const gx = goalX - t.x, gz = goalZ - t.z, gDist = Math.hypot(gx, gz);
       if (gDist > 0.04) {
-        const moveSpd = t.spd * waveSpeed * speedMul, step = Math.min(gDist, moveSpd * dt);
+        const easeArrive = clamp(gDist / 0.55, 0.32, 1.0);
+        const targetSpd = t.spd * waveSpeed * speedMul * easeArrive;
+        t.moveSpeedRatio = expDecay(t.moveSpeedRatio, clamp(targetSpd / 3.2, 0.0, 1.15), 7.5, dt);
+        const moveSpd = t.moveSpeedRatio * 3.2, step = Math.min(gDist, moveSpd * dt);
         t.x += (gx / gDist) * step; t.z += (gz / gDist) * step;
-        t.walkCycle += step * 7.4;
-        t.moveSpeedRatio = expDecay(t.moveSpeedRatio, clamp(moveSpd / 3.4, 0.35, 1.15), 10, dt);
+        t.walkCycle += step * 6.8;
       } else {
-        t.moveSpeedRatio = expDecay(t.moveSpeedRatio, 0, 11, dt);
+        t.moveSpeedRatio = expDecay(t.moveSpeedRatio, 0, 8.5, dt);
       }
 
-      t.aimWeight = expDecay(t.aimWeight, (sees || t.aiState === 1) ? 1.0 : 0.28, 7.5, dt);
+      t.aimWeight = expDecay(t.aimWeight, (sees || t.aiState === 1) ? 1.0 : 0.20, 6.8, dt);
       const lookYaw = (sees || t.aiState === 1 || gDist < 0.18) ? Math.atan2(dxP, dzP)*57.29578 : Math.atan2(gx, gz)*57.29578;
-      t.yaw = lerpAngleDeg(t.yaw, lookYaw, 9.5 * dt);
+      t.yaw = lerpAngleDeg(t.yaw, lookYaw, 7.8 * dt);
     } else {
       t.fallVel += 420 * dt;
       const targetAngle = 86;
@@ -2932,18 +2975,21 @@ function updatePools(dt) {
 }
 
 function computeEnemyPose(t, out) {
-  const crouchFlex = t.alive ? t.crouch * 54 : (t.crouch * 36 * (1 - t.armDrop));
-  const walkScale = t.alive ? (t.moveSpeedRatio * (1 - t.crouch * 0.35)) : 0;
+  const crouchFlex = t.alive ? t.crouch * 52 : (t.crouch * 36 * (1 - t.armDrop));
+  const walkScale = t.alive ? clamp(t.moveSpeedRatio * (1 - t.crouch * 0.35), 0, 1.1) : 0;
   const sRad = t.walkCycle;
-  const swingL = t.alive ? Math.sin(sRad) * (25 - t.crouch * 8) * Math.max(0.18, walkScale) : t.legFold * 26;
-  const swingR = t.alive ? -Math.sin(sRad) * (25 - t.crouch * 8) * Math.max(0.18, walkScale) : -t.legFold * 18;
-  const thighL = -crouchFlex + swingL, thighR = -crouchFlex + swingR;
-  const kneeL = crouchFlex * 1.84 + Math.max(0, Math.cos(sRad)) * 28 * walkScale + t.legFold * 56;
-  const kneeR = crouchFlex * 1.84 + Math.max(0, -Math.cos(sRad)) * 28 * walkScale + t.legFold * 40;
+  const stanceSplit = t.alive ? (1 - clamp(walkScale, 0, 1)) * (7 + t.crouch * 4) : 0;
+  const swingL = t.alive ? Math.sin(sRad) * (24 - t.crouch * 8) * walkScale + stanceSplit : t.legFold * 26;
+  const swingR = t.alive ? -Math.sin(sRad) * (24 - t.crouch * 8) * walkScale - stanceSplit : -t.legFold * 18;
+  const idleKnee = t.alive ? 10 : 0;
+  const thighL = -crouchFlex - 5 + swingL, thighR = -crouchFlex - 5 + swingR;
+  const kneeL = crouchFlex * 1.82 + idleKnee + Math.max(0, -Math.cos(sRad)) * 28 * walkScale + t.legFold * 56;
+  const kneeR = crouchFlex * 1.82 + idleKnee + Math.max(0, Math.cos(sRad)) * 28 * walkScale + t.legFold * 40;
   const hL = Math.cos(thighL * DEG) + Math.cos((thighL + kneeL) * DEG);
   const hR = Math.cos(thighR * DEG) + Math.cos((thighR + kneeR) * DEG);
-  out[0] = clamp(0.44 * Math.max(hL, hR), 0.42, 0.88);
-  out[1] = t.torsoLean + t.crouch * 22 + t.aimWeight * 7 - t.recoilKick * 8;
+  const breath = t.alive ? Math.sin(t.ph) * 1.2 : 0;
+  out[0] = clamp(0.44 * Math.max(hL, hR), 0.42, 0.87);
+  out[1] = t.torsoLean * 0.65 + t.crouch * 11 + t.aimWeight * 3 - t.recoilKick * 5 + breath * 0.6;
   out[2] = thighL; out[3] = kneeL; out[4] = thighR; out[5] = kneeR;
 }
 function buildEnemyRootMatrix(t, out) {
@@ -2988,8 +3034,8 @@ function drawEnemyAgent(t) {
 
   const lean = t.leanRoll * (1 - t.armDrop);
   matIdentity(locM); matTranslate(locM, 0, 1.48, 0);
-  matRotateX(locM, -torsoPitch * 0.70 + t.headSnap);
-  matRotateZ(locM, -lean * 0.52);
+  matRotateX(locM, -torsoPitch * 0.72 + t.headSnap);
+  matRotateZ(locM, -lean * 0.56);
   matTranslate(locM, 0, -1.48, 0);
   matMul(chM, torsoM, locM);
   drawPbr(ENEMY_HEAD, chM, vpM, fl);
@@ -2998,18 +3044,20 @@ function drawEnemyAgent(t) {
   drawEnemyLeg(t, -0.105, hipY, poseOut[2], poseOut[3], 1, fl);
   drawEnemyLeg(t, 0.105, hipY, poseOut[4], poseOut[5], -1, fl);
 
-  const armAim = -t.aimWeight * 48 - torsoPitch * 0.65 + t.armDrop * 44 - t.recoilKick * 11;
-  matIdentity(locM); matTranslate(locM, -0.24, 1.38, 0.02 - t.recoilKick * 0.03);
+  const lowReady = 1 - t.aimWeight;
+  const breathArm = t.alive ? Math.sin(t.ph) * 1.4 : 0;
+  const armAim = -t.aimWeight * 50 - torsoPitch * 0.75 + t.armDrop * 44 - t.recoilKick * 8 + lowReady * 10 + breathArm;
+  matIdentity(locM); matTranslate(locM, -0.24, 1.38, 0.02 - t.recoilKick * 0.028);
   matRotateX(locM, armAim); matRotateZ(locM, t.armDrop * 34);
   matMul(chM, torsoM, locM); drawPbr(ENEMY_ARM_L, chM, vpM, fl);
 
-  matIdentity(locM); matTranslate(locM, 0.24, 1.38, 0.02 - t.recoilKick * 0.03);
+  matIdentity(locM); matTranslate(locM, 0.24, 1.38, 0.02 - t.recoilKick * 0.028);
   matRotateX(locM, armAim); matRotateZ(locM, -t.armDrop * 38);
   matMul(chM, torsoM, locM); drawPbr(ENEMY_ARM_R, chM, vpM, fl);
 
-  matIdentity(locM); matTranslate(locM, 0.14, 1.24 + t.aimWeight * 0.08, 0.16 - t.recoilKick * 0.042);
-  matRotateX(locM, (1 - t.aimWeight)*26 - torsoPitch * 0.72 + t.armDrop*35 - t.recoilKick * 9);
-  matRotateY(locM, t.armDrop*45);
+  matIdentity(locM); matTranslate(locM, 0.14 - lowReady * 0.04, 1.24 + t.aimWeight * 0.09, 0.16 - t.recoilKick * 0.036);
+  matRotateX(locM, lowReady * 26 - torsoPitch * 0.78 + t.armDrop * 35 - t.recoilKick * 7 + breathArm);
+  matRotateY(locM, -lowReady * 18 + t.armDrop * 45);
   matMul(chM, torsoM, locM); drawPbr(ENEMY_RIFLE, chM, vpM);
 }
 

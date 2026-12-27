@@ -249,7 +249,7 @@ class GameEngine(context: Context) {
         val px = t.peekX - t.coverX
         val pz = t.peekZ - t.coverZ
         val dot = px * rx + pz * rz
-        return if (dot >= 0f) -16f else 16f
+        return if (dot >= 0f) -11.5f else 11.5f
     }
 
     private fun setupHouseEnemies(waveNum: Int = 1) {
@@ -335,10 +335,10 @@ class GameEngine(context: Context) {
 
     fun addLookDelta(dx: Float, dy: Float) {
         if (phase != GamePhase.PLAYING) return
-        val cdx = Math3D.clamp(dx, -80f, 80f)
-        val cdy = Math3D.clamp(dy, -80f, 80f)
-        val adsMul = if (wantsAds) 0.58f else 1.0f
-        val sensScale = 0.14f * sensitivity * adsMul
+        val cdx = Math3D.clamp(dx, -90f, 90f)
+        val cdy = Math3D.clamp(dy, -90f, 90f)
+        val adsMul = if (wantsAds) 0.54f else 1.0f
+        val sensScale = 0.16f * sensitivity * adsMul
         yaw += cdx * sensScale
         pitch = Math3D.clamp(pitch - cdy * sensScale, -55f, 65f)
         animator.addLookSway(cdx * sensScale, cdy * sensScale)
@@ -947,10 +947,10 @@ class GameEngine(context: Context) {
                 when (t.aiState) {
                     0 -> { // HIDE crouched behind cover
                         goalX = t.coverX; goalZ = t.coverZ
-                        targetCrouch = 0.86f
+                        targetCrouch = 0.84f
                         targetLeanDeg = 0f
-                        targetTorsoDeg = 8f
-                        speedMul = 1.0f
+                        targetTorsoDeg = 6f
+                        speedMul = 0.92f
                         if (seesPlayer) {
                             t.aiState = 1
                             t.burstLeft = 1 + Random.nextInt(2)
@@ -986,10 +986,10 @@ class GameEngine(context: Context) {
                     }
                     1 -> { // PEEK out, lean torso around wall edge, fire burst, then duck back!
                         goalX = t.peekX; goalZ = t.peekZ
-                        targetCrouch = 0.28f
+                        targetCrouch = 0.22f
                         targetLeanDeg = computeLeanRollForTarget(t, playerX, playerZ)
-                        targetTorsoDeg = 12f
-                        speedMul = 1.15f
+                        targetTorsoDeg = 8f
+                        speedMul = 1.08f
                         if (seesPlayer) {
                             t.alertTime += dt
                             if (t.alertTime > 0.30f) {
@@ -1016,10 +1016,10 @@ class GameEngine(context: Context) {
                     }
                     2 -> { // DUCK crouched & sprint back behind cover
                         goalX = t.coverX; goalZ = t.coverZ
-                        targetCrouch = 0.90f
+                        targetCrouch = 0.88f
                         targetLeanDeg = 0f
-                        targetTorsoDeg = 16f
-                        speedMul = 1.42f
+                        targetTorsoDeg = 11f
+                        speedMul = 1.32f
                         val distCover = sqrt((goalX - t.x) * (goalX - t.x) + (goalZ - t.z) * (goalZ - t.z))
                         if (distCover < 0.14f) {
                             t.aiState = 0
@@ -1028,10 +1028,10 @@ class GameEngine(context: Context) {
                     }
                     else -> { // 3: FLANK / RELOCATE athletically to neighboring CoverNode
                         goalX = t.coverX; goalZ = t.coverZ
-                        targetCrouch = 0.22f
+                        targetCrouch = 0.16f
                         targetLeanDeg = 0f
-                        targetTorsoDeg = 18f
-                        speedMul = 1.48f
+                        targetTorsoDeg = 12f
+                        speedMul = 1.38f
                         t.stateTimer -= dt
                         val distGoal = sqrt((goalX - t.x) * (goalX - t.x) + (goalZ - t.z) * (goalZ - t.z))
                         if (distGoal < 0.16f || t.stateTimer <= 0f) {
@@ -1041,32 +1041,35 @@ class GameEngine(context: Context) {
                     }
                 }
 
-                t.crouch = Math3D.expDecay(t.crouch, targetCrouch, 7.5f, dt)
-                t.leanRoll = Math3D.expDecay(t.leanRoll, targetLeanDeg, 8.2f, dt)
-                t.torsoLean = Math3D.expDecay(t.torsoLean, targetTorsoDeg, 7.5f, dt)
+                t.phaseOffset += dt * 1.9f
+                t.crouch = Math3D.expDecay(t.crouch, targetCrouch, 5.8f, dt)
+                t.leanRoll = Math3D.expDecay(t.leanRoll, targetLeanDeg, 6.8f, dt)
+                t.torsoLean = Math3D.expDecay(t.torsoLean, targetTorsoDeg, 6.2f, dt)
 
                 val gx = goalX - t.x
                 val gz = goalZ - t.z
                 val gDist = sqrt(gx * gx + gz * gz)
                 if (gDist > 0.04f) {
-                    val moveSpd = t.patrolSpeed * waveSpeed * speedMul
+                    val easeArrive = (gDist / 0.55f).coerceIn(0.32f, 1.0f)
+                    val targetSpd = t.patrolSpeed * waveSpeed * speedMul * easeArrive
+                    t.moveSpeedRatio = Math3D.expDecay(t.moveSpeedRatio, (targetSpd / 3.2f).coerceIn(0.0f, 1.15f), 7.5f, dt)
+                    val moveSpd = t.moveSpeedRatio * 3.2f
                     val step = minOf(gDist, moveSpd * dt)
                     t.x += (gx / gDist) * step
                     t.z += (gz / gDist) * step
-                    t.walkCycle += step * 7.4f
-                    t.moveSpeedRatio = Math3D.expDecay(t.moveSpeedRatio, (moveSpd / 3.4f).coerceIn(0.35f, 1.15f), 10f, dt)
+                    t.walkCycle += step * 6.8f
                 } else {
-                    t.moveSpeedRatio = Math3D.expDecay(t.moveSpeedRatio, 0f, 11f, dt)
+                    t.moveSpeedRatio = Math3D.expDecay(t.moveSpeedRatio, 0f, 8.5f, dt)
                 }
 
-                val targetAim = if (seesPlayer || t.aiState == 1) 1.0f else 0.28f
-                t.aimWeight = Math3D.expDecay(t.aimWeight, targetAim, 7.5f, dt)
+                val targetAim = if (seesPlayer || t.aiState == 1) 1.0f else 0.20f
+                t.aimWeight = Math3D.expDecay(t.aimWeight, targetAim, 6.8f, dt)
                 val lookYaw = if (seesPlayer || t.aiState == 1 || gDist < 0.18f) {
                     atan2(dxP, dzP) * 57.29578f
                 } else {
                     atan2(gx, gz) * 57.29578f
                 }
-                t.yaw = lerpAngleDeg(t.yaw, lookYaw, 9.5f * dt)
+                t.yaw = lerpAngleDeg(t.yaw, lookYaw, 7.8f * dt)
             } else {
                 // Multi-stage physics-driven ragdoll collapse onto floor (remains down until wave clears!)
                 t.fallVel += 420f * dt

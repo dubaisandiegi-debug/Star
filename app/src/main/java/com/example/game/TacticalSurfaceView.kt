@@ -33,13 +33,20 @@ class TacticalSurfaceView(
         if (engine.phase != GamePhase.PLAYING) return super.onTouchEvent(event)
         val idx = event.actionIndex
         val pid = event.getPointerId(idx)
+        val rightThreshold = width * 0.30f
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if (lookPointerId == -1) {
-                    lookPointerId = pid
-                    lastLookX = event.getX(idx)
-                    lastLookY = event.getY(idx)
+                val tx = event.getX(idx)
+                val ty = event.getY(idx)
+                val currentIdx = if (lookPointerId != -1) event.findPointerIndex(lookPointerId) else -1
+                val currentOnLeft = currentIdx != -1 && event.getX(currentIdx) < rightThreshold
+                if (lookPointerId == -1 || (tx >= rightThreshold && currentOnLeft)) {
+                    if (tx >= width * 0.22f) {
+                        lookPointerId = pid
+                        lastLookX = tx
+                        lastLookY = ty
+                    }
                 }
             }
             MotionEvent.ACTION_MOVE -> {
