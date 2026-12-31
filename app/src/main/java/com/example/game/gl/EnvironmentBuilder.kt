@@ -1,15 +1,17 @@
 package com.example.game.gl
 
 import com.example.game.math.AABB
+import com.example.game.math.WalkSurface
 
 /**
- * Builds an expansive 44m x 64m furnished two-wing tactical compound & walled courtyard with exterior
- * flanking alleys, shipping crates, Jersey cover blocks, interior hallways & rooms,
+ * Builds an expansive 44m x 64m two-story tactical compound & walled courtyard with exterior
+ * flanking alleys, shipping crates, interior hallways & rooms, dual staircases (interior atrium +
+ * east exterior steel stair), walkable 2nd-floor galleries & front overlook balcony,
  * plus articulated 3D human tactical combatants (separate thigh/shin joints for realistic crouching & leaning).
  *
  * Compound footprint: X in [-22.0, +22.0], Z in [-46.0, +18.0].
- * Building footprint: X in [-15.0, +15.0], Z in [-32.0, +2.0], ceiling Y = 3.65m, pitched roof ridge Y = 6.05m.
- * Player spawns on the south courtyard approach at (0, 1.65, 13.5) facing -Z.
+ * Building footprint: X in [-15.0, +15.0], Z in [-32.0, +2.0].
+ * Ground Floor: Y = 0.0m..3.60m | 2nd Floor: Y = 3.80m..7.45m | Pitched Roof Ridge: Y = 9.85m.
  */
 class EnvironmentScene(tex: ProceduralTextures) {
     val staticParts = ArrayList<MeshPart>()
@@ -18,6 +20,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
     private val shadowBuilder = MeshBuilder()
     val lightFixtures = ArrayList<FloatArray>() // [x, y, z, w, d] ceiling lights
     val colliders = ArrayList<AABB>()
+    val walkSurfaces = ArrayList<WalkSurface>()
 
     // Articulated human combatant meshes (separate hip/thigh & knee/shin joints for true human crouch & stride)
     val enemyTorsoMesh: MeshPart
@@ -73,6 +76,17 @@ class EnvironmentScene(tex: ProceduralTextures) {
             }
         }
 
+        fun addFloorSlab(x0: Float, x1: Float, z0: Float, z1: Float, yBot: Float, yTop: Float, builder: MeshBuilder) {
+            val cx = (x0 + x1) * 0.5f
+            val cz = (z0 + z1) * 0.5f
+            val sx = x1 - x0
+            val sz = z1 - z0
+            val sy = yTop - yBot
+            builder.addBox(cx, (yBot + yTop) * 0.5f, cz, sx, sy, sz, uvScaleX = sx * 0.35f, uvScaleY = sz * 0.35f)
+            colliders.add(AABB(x0, yBot, z0, x1, yTop, z1))
+            walkSurfaces.add(WalkSurface(x0, x1, z0, z1, yTop, yTop))
+        }
+
         // 1. Expansive 44m x 64m Courtyard Ground (X: -22..22, Z: -46..18) & Building Hardwood Floor (30m x 34m)
         addStatic(MeshBuilder().apply {
             addQuad(-22f, 0f, 18f, 22f, 0f, 18f, 22f, 0f, -46f, -22f, 0f, -46f, 0f, 1f, 0f, 14f, 20f)
@@ -101,10 +115,12 @@ class EnvironmentScene(tex: ProceduralTextures) {
         addWallSeg(-6.5f, 0f, 1.18f, -36.5f, 3.4f, 0.48f, extBrick)
         addWallSeg(6.5f, 0f, 1.18f, -36.5f, 3.4f, 0.48f, extBrick)
 
-        // Main Building Exterior Masonry Walls (X in [-15, 15], Z in [-32, 2], height 3.65m)
-        val hWall = 3.65f
+        // Main Building Ground-Floor Exterior Masonry Walls (X in [-15, 15], Z in [-32, 2], Y = 0..3.60m)
+        val hWall = 3.60f
+        val hFloor2Y = 3.80f
+        val hRoofBase = 7.45f
         val extT = 0.32f
-        // Front Facade (Z = 2.0): Main Door [-1.6, 1.6], Windows [-11.5, -6.5] & [6.5, 11.5]
+        // Ground Front Facade (Z = 2.0): Main Door [-1.6, 1.6], Windows [-11.5, -6.5] & [6.5, 11.5]
         addWallSeg(-13.25f, 0f, hWall, 2.0f, 3.5f, extT, extBrick)
         addWallSeg(-9.0f, 0f, 0.92f, 2.0f, 5.0f, extT, extBrick)
         addWallSeg(-9.0f, 2.42f, hWall, 2.0f, 5.0f, extT, extBrick)
@@ -115,7 +131,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
         addWallSeg(9.0f, 2.42f, hWall, 2.0f, 5.0f, extT, extBrick)
         addWallSeg(13.25f, 0f, hWall, 2.0f, 3.5f, extT, extBrick)
 
-        // Rear Facade (Z = -32.0): Rear Door [-1.6, 1.6], Windows [-11.5, -6.5] & [6.5, 11.5]
+        // Ground Rear Facade (Z = -32.0): Rear Door [-1.6, 1.6], Windows [-11.5, -6.5] & [6.5, 11.5]
         addWallSeg(-13.25f, 0f, hWall, -32.0f, 3.5f, extT, extBrick)
         addWallSeg(-9.0f, 0f, 0.92f, -32.0f, 5.0f, extT, extBrick)
         addWallSeg(-9.0f, 2.42f, hWall, -32.0f, 5.0f, extT, extBrick)
@@ -126,15 +142,15 @@ class EnvironmentScene(tex: ProceduralTextures) {
         addWallSeg(9.0f, 2.42f, hWall, -32.0f, 5.0f, extT, extBrick)
         addWallSeg(13.25f, 0f, hWall, -32.0f, 3.5f, extT, extBrick)
 
-        // Left Exterior Wall (X = -15.0): Side Breach Door Z in [-10.0, -6.8], Rear Side Window Z in [-24.0, -19.0]
+        // Ground Left Exterior Wall (X = -15.0): Side Breach Door Z in [-10.0, -6.8], Rear Window Z in [-24.0, -19.0]
         addWallSeg(-15.0f, 0f, hWall, -2.4f, extT, 8.8f, extBrick)
-        addWallSeg(-15.0f, 2.60f, hWall, -8.4f, extT, 3.2f, extBrick) // Side door header
+        addWallSeg(-15.0f, 2.60f, hWall, -8.4f, extT, 3.2f, extBrick)
         addWallSeg(-15.0f, 0f, hWall, -14.5f, extT, 9.0f, extBrick)
         addWallSeg(-15.0f, 0f, 0.92f, -21.5f, extT, 5.0f, extBrick)
         addWallSeg(-15.0f, 2.42f, hWall, -21.5f, extT, 5.0f, extBrick)
         addWallSeg(-15.0f, 0f, hWall, -28.0f, extT, 8.0f, extBrick)
 
-        // Right Exterior Wall (X = +15.0): Side Breach Door Z in [-10.0, -6.8], Rear Side Window Z in [-24.0, -19.0]
+        // Ground Right Exterior Wall (X = +15.0): Side Breach Door Z in [-10.0, -6.8], Rear Window Z in [-24.0, -19.0]
         addWallSeg(15.0f, 0f, hWall, -2.4f, extT, 8.8f, extBrick)
         addWallSeg(15.0f, 2.60f, hWall, -8.4f, extT, 3.2f, extBrick)
         addWallSeg(15.0f, 0f, hWall, -14.5f, extT, 9.0f, extBrick)
@@ -142,14 +158,55 @@ class EnvironmentScene(tex: ProceduralTextures) {
         addWallSeg(15.0f, 2.42f, hWall, -21.5f, extT, 5.0f, extBrick)
         addWallSeg(15.0f, 0f, hWall, -28.0f, extT, 8.0f, extBrick)
 
-        // Brick chimney
-        addWallSeg(-10.5f, 3.65f, 6.6f, -14.5f, 1.35f, 1.35f, extBrick, addCol = false)
+        // --- 2ND FLOOR EXTERIOR MASONRY WALLS (Y = 3.80m .. 7.45m) ---
+        // 2nd Floor Front Facade (Z = 2.0): Balcony Door [-1.7, 1.7], Upper Windows [-11.5, -6.5] & [6.5, 11.5]
+        addWallSeg(-13.25f, hFloor2Y, hRoofBase, 2.0f, 3.5f, extT, extBrick)
+        addWallSeg(-9.0f, hFloor2Y, hFloor2Y + 0.95f, 2.0f, 5.0f, extT, extBrick)
+        addWallSeg(-9.0f, hFloor2Y + 2.55f, hRoofBase, 2.0f, 5.0f, extT, extBrick)
+        addWallSeg(-4.10f, hFloor2Y, hRoofBase, 2.0f, 4.8f, extT, extBrick)
+        addWallSeg(0f, hFloor2Y + 2.65f, hRoofBase, 2.0f, 3.4f, extT, extBrick)
+        addWallSeg(4.10f, hFloor2Y, hRoofBase, 2.0f, 4.8f, extT, extBrick)
+        addWallSeg(9.0f, hFloor2Y, hFloor2Y + 0.95f, 2.0f, 5.0f, extT, extBrick)
+        addWallSeg(9.0f, hFloor2Y + 2.55f, hRoofBase, 2.0f, 5.0f, extT, extBrick)
+        addWallSeg(13.25f, hFloor2Y, hRoofBase, 2.0f, 3.5f, extT, extBrick)
+
+        // 2nd Floor Rear Facade (Z = -32.0): Upper Center Overlook Window [-2.2, 2.2] + Wing Windows [-11.5,-6.5] & [6.5,11.5]
+        addWallSeg(-13.25f, hFloor2Y, hRoofBase, -32.0f, 3.5f, extT, extBrick)
+        addWallSeg(-9.0f, hFloor2Y, hFloor2Y + 0.95f, -32.0f, 5.0f, extT, extBrick)
+        addWallSeg(-9.0f, hFloor2Y + 2.55f, hRoofBase, -32.0f, 5.0f, extT, extBrick)
+        addWallSeg(-4.35f, hFloor2Y, hRoofBase, -32.0f, 4.3f, extT, extBrick)
+        addWallSeg(0f, hFloor2Y, hFloor2Y + 0.95f, -32.0f, 4.4f, extT, extBrick)
+        addWallSeg(0f, hFloor2Y + 2.55f, hRoofBase, -32.0f, 4.4f, extT, extBrick)
+        addWallSeg(4.35f, hFloor2Y, hRoofBase, -32.0f, 4.3f, extT, extBrick)
+        addWallSeg(9.0f, hFloor2Y, hFloor2Y + 0.95f, -32.0f, 5.0f, extT, extBrick)
+        addWallSeg(9.0f, hFloor2Y + 2.55f, hRoofBase, -32.0f, 5.0f, extT, extBrick)
+        addWallSeg(13.25f, hFloor2Y, hRoofBase, -32.0f, 3.5f, extT, extBrick)
+
+        // 2nd Floor Left Wall (X = -15.0): Upper Alley Windows [-10.5, -6.0] & [-24.5, -19.5]
+        addWallSeg(-15.0f, hFloor2Y, hRoofBase, -2.0f, extT, 8.0f, extBrick)
+        addWallSeg(-15.0f, hFloor2Y, hFloor2Y + 0.95f, -8.25f, extT, 4.5f, extBrick)
+        addWallSeg(-15.0f, hFloor2Y + 2.55f, hRoofBase, -8.25f, extT, 4.5f, extBrick)
+        addWallSeg(-15.0f, hFloor2Y, hRoofBase, -15.0f, extT, 9.0f, extBrick)
+        addWallSeg(-15.0f, hFloor2Y, hFloor2Y + 0.95f, -22.0f, extT, 5.0f, extBrick)
+        addWallSeg(-15.0f, hFloor2Y + 2.55f, hRoofBase, -22.0f, extT, 5.0f, extBrick)
+        addWallSeg(-15.0f, hFloor2Y, hRoofBase, -28.25f, extT, 7.5f, extBrick)
+
+        // 2nd Floor Right Wall (X = +15.0): Exterior Stair Landing Door [-11.2, -8.0] + Rear Window [-24.5, -19.5]
+        addWallSeg(15.0f, hFloor2Y, hRoofBase, -3.0f, extT, 10.0f, extBrick)
+        addWallSeg(15.0f, hFloor2Y + 2.65f, hRoofBase, -9.6f, extT, 3.2f, extBrick)
+        addWallSeg(15.0f, hFloor2Y, hRoofBase, -15.35f, extT, 8.3f, extBrick)
+        addWallSeg(15.0f, hFloor2Y, hFloor2Y + 0.95f, -22.0f, extT, 5.0f, extBrick)
+        addWallSeg(15.0f, hFloor2Y + 2.55f, hRoofBase, -22.0f, extT, 5.0f, extBrick)
+        addWallSeg(15.0f, hFloor2Y, hRoofBase, -28.25f, extT, 7.5f, extBrick)
+
+        // Raised Brick Chimney (Y = 7.45..10.35m)
+        addWallSeg(-10.5f, hRoofBase, 10.35f, -14.5f, 1.35f, 1.35f, extBrick, addCol = false)
         addStaticBuilder(extBrick, matBrick)
 
-        // 3. Interior Architectural Partitions (Wide 6.8m Grand Corridor & 4 Large Wing Rooms)
+        // 3. Interior Architectural Partitions (Ground Floor + 2nd Floor Galleries)
         val intWalls = MeshBuilder()
         val intT = 0.26f
-        // Left & Right corridor walls (X = ±3.4) with wide archways Z in [-8.5, -5.0] and [-23.5, -20.0]
+        // Ground Floor corridor walls (X = ±3.4) with wide archways Z in [-8.5, -5.0] and [-23.5, -20.0]
         addWallSeg(-3.4f, 0f, hWall, -1.5f, intT, 7.0f, intWalls)
         addWallSeg(-3.4f, 2.62f, hWall, -6.75f, intT, 3.5f, intWalls)
         addWallSeg(-3.4f, 0f, hWall, -14.25f, intT, 11.5f, intWalls)
@@ -162,7 +219,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
         addWallSeg(3.4f, 2.62f, hWall, -21.75f, intT, 3.5f, intWalls)
         addWallSeg(3.4f, 0f, hWall, -27.75f, intT, 8.5f, intWalls)
 
-        // Cross walls at Z = -14.5 with 3.3m doorways at [-10.5, -7.2] and [7.2, 10.5]
+        // Ground Cross walls at Z = -14.5 with 3.3m doorways at [-10.5, -7.2] and [7.2, 10.5]
         addWallSeg(-12.75f, 0f, hWall, -14.5f, 4.5f, intT, intWalls)
         addWallSeg(-8.85f, 2.62f, hWall, -14.5f, 3.3f, intT, intWalls)
         addWallSeg(-5.3f, 0f, hWall, -14.5f, 3.8f, intT, intWalls)
@@ -170,35 +227,67 @@ class EnvironmentScene(tex: ProceduralTextures) {
         addWallSeg(5.3f, 0f, hWall, -14.5f, 3.8f, intT, intWalls)
         addWallSeg(8.85f, 2.62f, hWall, -14.5f, 3.3f, intT, intWalls)
         addWallSeg(12.75f, 0f, hWall, -14.5f, 4.5f, intT, intWalls)
+
+        // 2nd Floor Interior Gallery Partitions (X = -4.8 and X = +4.2 with wide archways)
+        addWallSeg(-4.8f, hFloor2Y, hRoofBase, -1.6f, intT, 7.2f, intWalls)
+        addWallSeg(-4.8f, hFloor2Y + 2.62f, hRoofBase, -7.1f, intT, 3.8f, intWalls)
+        addWallSeg(-4.8f, hFloor2Y, hRoofBase, -15.7f, intT, 13.4f, intWalls)
+        addWallSeg(-4.8f, hFloor2Y + 2.62f, hRoofBase, -24.3f, intT, 3.8f, intWalls)
+        addWallSeg(-4.8f, hFloor2Y, hRoofBase, -29.1f, intT, 5.8f, intWalls)
+
+        addWallSeg(4.2f, hFloor2Y, hRoofBase, -1.6f, intT, 7.2f, intWalls)
+        addWallSeg(4.2f, hFloor2Y + 2.62f, hRoofBase, -7.1f, intT, 3.8f, intWalls)
+        addWallSeg(4.2f, hFloor2Y, hRoofBase, -15.7f, intT, 13.4f, intWalls)
+        addWallSeg(4.2f, hFloor2Y + 2.62f, hRoofBase, -24.3f, intT, 3.8f, intWalls)
+        addWallSeg(4.2f, hFloor2Y, hRoofBase, -29.1f, intT, 5.8f, intWalls)
         addStaticBuilder(intWalls, matWallInt)
 
-        // Interior flat ceiling + Gables (visual only so sunlit shafts stream through windows & doors)
+        // 2nd Floor Structural Deck Slabs (with West Stairwell Cutout X in [-3.30, -1.10], Z in [-19.8, -11.8])
+        val deckMesh = MeshBuilder()
+        addFloorSlab(-15.0f, 15.0f, -11.8f, 2.0f, hWall, hFloor2Y, deckMesh)      // South Upper Deck
+        addFloorSlab(-15.0f, 15.0f, -32.0f, -19.8f, hWall, hFloor2Y, deckMesh)    // North Upper Deck
+        addFloorSlab(-15.0f, -3.30f, -19.8f, -11.8f, hWall, hFloor2Y, deckMesh)   // West Gallery Beside Stairwell
+        addFloorSlab(-1.10f, 15.0f, -19.8f, -11.8f, hWall, hFloor2Y, deckMesh)    // East Gallery Beside Stairwell
+        addFloorSlab(-4.8f, 4.8f, 2.0f, 4.65f, hWall, hFloor2Y, deckMesh)         // Front South Overlook Balcony
+        addFloorSlab(15.0f, 17.55f, -11.2f, -7.8f, hWall, hFloor2Y, deckMesh)     // East Exterior Stair Landing
+        addStaticBuilder(deckMesh, matWoodFloor)
+
+        // 2nd Floor Flat Ceiling (Y = 7.45m) + Raised Gables
         addStatic(MeshBuilder().apply {
-            addQuad(-15.0f, hWall, -32.0f, 15.0f, hWall, -32.0f, 15.0f, hWall, 2.0f, -15.0f, hWall, 2.0f, 0f, -1f, 0f, 6f, 7f)
-            addBox(0f, 4.22f, 2.0f, 21.0f, 1.15f, 0.30f)
-            addBox(0f, 5.20f, 2.0f, 11.0f, 0.90f, 0.30f)
-            addBox(0f, 4.22f, -32.0f, 21.0f, 1.15f, 0.30f)
-            addBox(0f, 5.20f, -32.0f, 11.0f, 0.90f, 0.30f)
+            addQuad(-15.0f, hRoofBase, -32.0f, 15.0f, hRoofBase, -32.0f, 15.0f, hRoofBase, 2.0f, -15.0f, hRoofBase, 2.0f, 0f, -1f, 0f, 6f, 7f)
+            addBox(0f, hRoofBase + 0.58f, 2.0f, 21.0f, 1.15f, 0.30f)
+            addBox(0f, hRoofBase + 1.55f, 2.0f, 11.0f, 0.90f, 0.30f)
+            addBox(0f, hRoofBase + 0.58f, -32.0f, 21.0f, 1.15f, 0.30f)
+            addBox(0f, hRoofBase + 1.55f, -32.0f, 11.0f, 0.90f, 0.30f)
         }.build(), matCeiling, castsShadow = false)
 
-        // 4. Pitched Slate Roof & Portico Canopies
+        // 4. Raised Pitched Slate Roof & Rear Canopy (Y = 7.32m .. 9.85m)
         addStatic(MeshBuilder().apply {
-            addQuad(-15.8f, 3.52f, 2.8f, 0f, 6.05f, 2.8f, 0f, 6.05f, -32.8f, -15.8f, 3.52f, -32.8f, -0.17f, 0.985f, 0f, 7f, 11f)
-            addQuad(0f, 6.05f, 2.8f, 15.8f, 3.52f, 2.8f, 15.8f, 3.52f, -32.8f, 0f, 6.05f, -32.8f, 0.17f, 0.985f, 0f, 7f, 11f)
-            addQuad(-4.6f, 3.20f, 4.75f, 4.6f, 3.20f, 4.75f, 4.6f, 3.85f, 2.0f, -4.6f, 3.85f, 2.0f, 0f, 0.96f, 0.25f, 3.5f, 1.5f)
+            addQuad(-15.8f, 7.32f, 2.8f, 0f, 9.85f, 2.8f, 0f, 9.85f, -32.8f, -15.8f, 7.32f, -32.8f, -0.17f, 0.985f, 0f, 7f, 11f)
+            addQuad(0f, 9.85f, 2.8f, 15.8f, 7.32f, 2.8f, 15.8f, 7.32f, -32.8f, 0f, 9.85f, -32.8f, 0.17f, 0.985f, 0f, 7f, 11f)
             addQuad(-4.4f, 3.85f, -32.0f, 4.4f, 3.85f, -32.0f, 4.4f, 3.20f, -34.7f, -4.4f, 3.20f, -34.7f, 0f, 0.96f, -0.25f, 3.5f, 1.5f)
         }.build(), matRoof, castsShadow = false)
 
-        // 5. Oak Doors, Window Mullions, Porch Columns & Furnished Rooms
+        // 5. Oak Doors, Balcony Columns, Staircases & Furnished Rooms
         val oak = MeshBuilder()
-        addWallSeg(-3.8f, 0f, 3.22f, 4.45f, 0.24f, 0.24f, oak)
-        addWallSeg(3.8f, 0f, 3.22f, 4.45f, 0.24f, 0.24f, oak)
+        addWallSeg(-4.3f, 0f, hWall, 4.45f, 0.26f, 0.26f, oak)
+        addWallSeg(4.3f, 0f, hWall, 4.45f, 0.26f, 0.26f, oak)
         addWallSeg(-3.6f, 0f, 3.22f, -34.45f, 0.22f, 0.22f, oak)
         addWallSeg(3.6f, 0f, 3.22f, -34.45f, 0.22f, 0.22f, oak)
         addWallSeg(-1.58f, 0f, 2.55f, 1.25f, 0.09f, 1.30f, oak)
         addWallSeg(1.58f, 0f, 2.55f, 1.25f, 0.09f, 1.30f, oak)
 
-        // Window Sills & Mullions
+        // Interior Grand Staircase Treads (Z: -11.8 -> -19.8, Y: 0.0 -> 3.80, X in [-3.30, -1.10])
+        val stairSteps = 16
+        for (i in 0 until stairSteps) {
+            val z0 = -11.8f - (i.toFloat() / stairSteps) * 8.0f
+            val z1 = -11.8f - ((i + 1).toFloat() / stairSteps) * 8.0f
+            val topY = ((i + 1).toFloat() / stairSteps) * hFloor2Y
+            oak.addBox(-2.20f, topY - 0.11f, (z0 + z1) * 0.5f, 2.16f, 0.22f, 0.52f)
+        }
+        walkSurfaces.add(WalkSurface(-3.30f, -1.10f, -19.8f, -11.8f, yAtMinZ = hFloor2Y, yAtMaxZ = 0f))
+
+        // Window Sills & Mullions (Ground + 2nd Floor)
         oak.addBox(-9.0f, 0.94f, 2.0f, 5.04f, 0.07f, 0.38f)
         oak.addBox(-9.0f, 1.67f, 2.0f, 0.08f, 1.48f, 0.09f)
         oak.addBox(9.0f, 0.94f, 2.0f, 5.04f, 0.07f, 0.38f)
@@ -207,6 +296,10 @@ class EnvironmentScene(tex: ProceduralTextures) {
         oak.addBox(-9.0f, 1.67f, -32.0f, 0.08f, 1.48f, 0.09f)
         oak.addBox(9.0f, 0.94f, -32.0f, 5.04f, 0.07f, 0.38f)
         oak.addBox(9.0f, 1.67f, -32.0f, 0.08f, 1.48f, 0.09f)
+        oak.addBox(-9.0f, hFloor2Y + 0.96f, 2.0f, 5.04f, 0.07f, 0.38f)
+        oak.addBox(9.0f, hFloor2Y + 0.96f, 2.0f, 5.04f, 0.07f, 0.38f)
+        oak.addBox(-9.0f, hFloor2Y + 0.96f, -32.0f, 5.04f, 0.07f, 0.38f)
+        oak.addBox(9.0f, hFloor2Y + 0.96f, -32.0f, 5.04f, 0.07f, 0.38f)
 
         // Living Room (Left Front)
         addWallSeg(-9.2f, 0.40f, 0.48f, -6.2f, 1.75f, 0.96f, oak)
@@ -260,26 +353,57 @@ class EnvironmentScene(tex: ProceduralTextures) {
         whiteParts.addBox(-13.7f, 0.66f, -26.4f, 0.48f, 0.15f, 0.78f)
         addStaticBuilder(whiteParts, matWhite)
 
-        // 7. Tactical Outdoor Shipping Crates, Corridor Concrete Cover & Appliances
+        // 7. Tactical Crates, Exterior Steel Staircase, Balcony Railings & 2nd Floor Cover
         val metalAppliances = MeshBuilder()
         addWallSeg(14.2f, 0f, 2.15f, -13.6f, 0.95f, 1.05f, metalAppliances) // Fridge
         addWallSeg(14.2f, 0f, 1.75f, -16.8f, 0.85f, 1.10f, metalAppliances) // Safe
-        // Front courtyard tactical steel cover crates (cover for player & outdoor skirmishes)
+
+        // Front courtyard tactical steel cover crates (climbable tops!)
         addWallSeg(-2.8f, 0f, 1.12f, 9.2f, 1.65f, 0.92f, metalAppliances)
+        walkSurfaces.add(WalkSurface(-3.625f, -1.975f, 8.74f, 9.66f, 1.12f, 1.12f))
         addWallSeg(10.5f, 0f, 1.25f, 7.2f, 1.85f, 1.05f, metalAppliances)
+        walkSurfaces.add(WalkSurface(9.575f, 11.425f, 6.675f, 7.725f, 1.25f, 1.25f))
         addWallSeg(-10.5f, 0f, 1.25f, 7.2f, 1.85f, 1.05f, metalAppliances)
-        // Left & Right Outdoor Flanking Alley Cover Crates
+        walkSurfaces.add(WalkSurface(-11.425f, -9.575f, 6.675f, 7.725f, 1.25f, 1.25f))
+
+        // Left & Right Outdoor Flanking Alley Cover Crates (East mid crate shifted clear of exterior stairs)
         addWallSeg(-18.5f, 0f, 1.48f, -1.8f, 2.2f, 1.45f, metalAppliances)
         addWallSeg(-18.5f, 0f, 1.55f, -15.8f, 2.3f, 1.55f, metalAppliances)
         addWallSeg(-18.2f, 0f, 1.45f, -29.5f, 2.1f, 1.45f, metalAppliances)
         addWallSeg(18.5f, 0f, 1.48f, -1.8f, 2.2f, 1.45f, metalAppliances)
-        addWallSeg(18.5f, 0f, 1.55f, -15.8f, 2.3f, 1.55f, metalAppliances)
+        addWallSeg(19.6f, 0f, 1.55f, -16.8f, 2.0f, 1.55f, metalAppliances)
         addWallSeg(18.2f, 0f, 1.45f, -29.5f, 2.1f, 1.45f, metalAppliances)
-        // Rear Courtyard Cargo Crates & Interior Hallway Tactical Barriers
+
+        // East Exterior Tactical Steel Staircase (X in [15.20, 17.45], Z: -19.0 -> -11.2, Y: 0.0 -> 3.80)
+        for (i in 0 until stairSteps) {
+            val z0 = -19.0f + (i.toFloat() / stairSteps) * 7.8f
+            val z1 = -19.0f + ((i + 1).toFloat() / stairSteps) * 7.8f
+            val topY = ((i + 1).toFloat() / stairSteps) * hFloor2Y
+            metalAppliances.addBox(16.325f, topY - 0.09f, (z0 + z1) * 0.5f, 2.20f, 0.18f, 0.50f)
+        }
+        walkSurfaces.add(WalkSurface(15.20f, 17.45f, -19.0f, -11.2f, yAtMinZ = 0f, yAtMaxZ = hFloor2Y))
+        // Exterior landing rail + stairwell guardrails + front balcony parapet
+        addWallSeg(17.50f, hFloor2Y, hFloor2Y + 0.98f, -9.5f, 0.14f, 3.4f, metalAppliances)
+        addWallSeg(16.325f, hFloor2Y, hFloor2Y + 0.98f, -7.85f, 2.4f, 0.14f, metalAppliances)
+        addWallSeg(-2.20f, hFloor2Y, hFloor2Y + 0.98f, -11.8f, 2.24f, 0.14f, metalAppliances) // South stairwell edge
+        addWallSeg(-3.32f, hFloor2Y, hFloor2Y + 0.98f, -15.8f, 0.12f, 8.0f, metalAppliances)  // West stairwell edge
+        addWallSeg(-1.08f, hFloor2Y, hFloor2Y + 0.98f, -15.8f, 0.12f, 8.0f, metalAppliances)  // East stairwell edge
+        addWallSeg(0f, hFloor2Y, hFloor2Y + 0.98f, 4.56f, 9.6f, 0.18f, metalAppliances)       // Front balcony parapet
+        addWallSeg(-4.72f, hFloor2Y, hFloor2Y + 0.98f, 3.3f, 0.18f, 2.65f, metalAppliances)
+        addWallSeg(4.72f, hFloor2Y, hFloor2Y + 0.98f, 3.3f, 0.18f, 2.65f, metalAppliances)
+
+        // Rear Courtyard Cargo Crates & Interior Hallway Barriers (shifted clear of stairs)
         addWallSeg(-11.5f, 0f, 1.55f, -40.5f, 2.4f, 1.45f, metalAppliances)
         addWallSeg(11.5f, 0f, 1.55f, -40.5f, 2.4f, 1.45f, metalAppliances)
-        addWallSeg(-1.45f, 0f, 1.12f, -13.5f, 1.25f, 0.72f, metalAppliances)
+        addWallSeg(1.55f, 0f, 1.12f, -12.8f, 1.25f, 0.72f, metalAppliances)
         addWallSeg(1.45f, 0f, 1.12f, -24.5f, 1.25f, 0.72f, metalAppliances)
+
+        // 2nd Floor Interior Tactical Steel Crates
+        addWallSeg(-8.5f, hFloor2Y, hFloor2Y + 1.12f, -10.5f, 1.75f, 0.95f, metalAppliances)
+        addWallSeg(8.5f, hFloor2Y, hFloor2Y + 1.12f, -10.5f, 1.75f, 0.95f, metalAppliances)
+        addWallSeg(0.4f, hFloor2Y, hFloor2Y + 1.12f, -23.5f, 1.65f, 0.85f, metalAppliances)
+        addWallSeg(-8.5f, hFloor2Y, hFloor2Y + 1.12f, -24.5f, 1.75f, 0.95f, metalAppliances)
+        addWallSeg(8.5f, hFloor2Y, hFloor2Y + 1.12f, -24.5f, 1.75f, 0.95f, metalAppliances)
         addStaticBuilder(metalAppliances, matMetal)
 
         addStatic(MeshBuilder().apply {
@@ -291,6 +415,7 @@ class EnvironmentScene(tex: ProceduralTextures) {
             addBox(6.2f, 1.28f, 7.6f, 2.6f, 0.28f, 0.36f)
         }.build(), matPlanter, castsShadow = false)
 
+        // Ground-floor + 2nd-floor overhead ceiling lights
         lightFixtures.add(floatArrayOf(0f, hWall - 0.02f, -5.5f, 1.6f, 0.65f))
         lightFixtures.add(floatArrayOf(0f, hWall - 0.02f, -18.5f, 1.6f, 0.65f))
         lightFixtures.add(floatArrayOf(0f, hWall - 0.02f, -28.0f, 1.6f, 0.65f))
@@ -298,6 +423,13 @@ class EnvironmentScene(tex: ProceduralTextures) {
         lightFixtures.add(floatArrayOf(9.2f, hWall - 0.02f, -6.5f, 1.8f, 1.0f))
         lightFixtures.add(floatArrayOf(-9.2f, hWall - 0.02f, -23.5f, 1.8f, 1.0f))
         lightFixtures.add(floatArrayOf(9.2f, hWall - 0.02f, -23.5f, 1.8f, 1.0f))
+
+        lightFixtures.add(floatArrayOf(0f, hRoofBase - 0.02f, -5.5f, 1.6f, 0.65f))
+        lightFixtures.add(floatArrayOf(0f, hRoofBase - 0.02f, -21.5f, 1.6f, 0.65f))
+        lightFixtures.add(floatArrayOf(-9.2f, hRoofBase - 0.02f, -6.5f, 1.8f, 1.0f))
+        lightFixtures.add(floatArrayOf(9.2f, hRoofBase - 0.02f, -6.5f, 1.8f, 1.0f))
+        lightFixtures.add(floatArrayOf(-9.2f, hRoofBase - 0.02f, -23.5f, 1.8f, 1.0f))
+        lightFixtures.add(floatArrayOf(9.2f, hRoofBase - 0.02f, -23.5f, 1.8f, 1.0f))
 
         // --- Articulated 3D Human Tactical Combatant Meshes (Separate Thigh + Knee/Shin + Boot) ---
         val matEnemyJacket = MaterialDef(0.92f, 0.90f, 0.86f, metallic = 0.04f, roughness = 0.82f, textureId = tex.camoSleeve, bumpStrength = 0.30f)

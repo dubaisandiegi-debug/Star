@@ -77,7 +77,7 @@
   /* Right Action Cluster (empty space passes through to right-side camera look!) */
   #rightCluster {
     position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(68px, calc(env(safe-area-inset-bottom) + 58px));
-    width: 196px; height: 168px; pointer-events: none;
+    width: 210px; height: 222px; pointer-events: none;
   }
   #rightCluster > * { pointer-events: auto; }
   #btnFire {
@@ -93,9 +93,10 @@
     display: flex; align-items: center; justify-content: center; cursor: pointer; backdrop-filter: blur(4px);
   }
   .rnd-btn.active { background: var(--amber); border-color: var(--amber); color: var(--bg); }
-  #btnAds { right: 2px; top: 20px; }
-  #btnReload { left: 32px; bottom: 8px; }
-  #btnCrouch { left: 16px; top: 4px; }
+  #btnJump { right: 6px; top: 4px; }
+  #btnAds { right: 2px; top: 68px; }
+  #btnReload { left: 42px; bottom: 8px; }
+  #btnCrouch { left: 24px; top: 54px; }
   #reloadArc { position: absolute; inset: -4px; width: 58px; height: 58px; pointer-events: none; display: none; }
 
   /* Bottom Bar */
@@ -194,7 +195,7 @@
   .sb-table td { padding: 8px 4px; border-bottom: 1px solid rgba(45, 57, 71, 0.5); }
   @media (max-width: 720px) {
     #joystick { width: 102px; height: 102px; bottom: 56px; }
-    #rightCluster { width: 162px; height: 152px; bottom: 56px; }
+    #rightCluster { width: 178px; height: 204px; bottom: 56px; }
     #btnFire { width: 72px; height: 72px; }
     .pill { height: 32px; padding: 0 8px; font-size: 10px; }
   }
@@ -245,6 +246,7 @@
   <div id="joystick" class="interactive"><div id="joyThumb"></div></div>
 
   <div id="rightCluster">
+    <button id="btnJump" class="rnd-btn">JMP</button>
     <button id="btnAds" class="rnd-btn">ADS</button>
     <button id="btnCrouch" class="rnd-btn">CR</button>
     <button id="btnReload" class="rnd-btn">
@@ -1308,8 +1310,9 @@ class MeshBuilder {
 const mat = (r,g,b,opts={}) => ({ r,g,b, a:opts.a??1, metal:opts.metal??0, rough:opts.rough??0.55, tex:opts.tex??null, ux:opts.ux??1, uy:opts.uy??1, bump:opts.bump??0, em:opts.em??0, er:opts.er??0, eg:opts.eg??0, eb:opts.eb??0 });
 const part = (mesh, m) => ({ mesh, m });
 
-// === BUILD FURNISHED TWO-WING RESIDENTIAL HOUSE & WALLED COURTYARD ===
+// === BUILD TWO-STORY TACTICAL COMPOUND, DUAL STAIRCASES & WALLED COURTYARD ===
 const colliders = [];
+const walkSurfaces = [];
 const envStatic = [];
 let envShadowMesh = null;
 const envShadowBuilder = new MeshBuilder();
@@ -1342,6 +1345,24 @@ const lightFixtures = [];
     b.addBox(cx, (y0+y1)*0.5, cz, sx, sy, sz, uvX, uvY);
     if (addCol) colliders.push([cx-sx*0.5, y0, cz-sz*0.5, cx+sx*0.5, y1, cz+sz*0.5]);
   };
+  const addFloorSlab = (x0, x1, z0, z1, yBot, yTop, b) => {
+    const cx = (x0+x1)*0.5, cz = (z0+z1)*0.5, sx = x1-x0, sz = z1-z0, sy = yTop-yBot;
+    b.addBox(cx, (yBot+yTop)*0.5, cz, sx, sy, sz, sx*0.35, sz*0.35);
+    colliders.push([x0, yBot, z0, x1, yTop, z1]);
+    walkSurfaces.push({ minX:x0, maxX:x1, minZ:z0, maxZ:z1, yMinZ:yTop, yMaxZ:yTop });
+  };
+  const resolveGroundHeight = (x, z, curFootY) => {
+    let best = 0;
+    for (const s of walkSurfaces) {
+      if (x >= s.minX - 0.16 && x <= s.maxX + 0.16 && z >= s.minZ - 0.16 && z <= s.maxZ + 0.16) {
+        const t = clamp((z - s.minZ) / Math.max(0.01, s.maxZ - s.minZ), 0, 1);
+        const sy = s.yMinZ + (s.yMaxZ - s.yMinZ) * t;
+        if (sy <= curFootY + 0.65 && sy > best) best = sy;
+      }
+    }
+    return best;
+  };
+  window._resolveGroundHeight = resolveGroundHeight;
 
   // Enlarged 44m x 64m compound courtyard (X in [-22, 22], Z in [-46, 18]), oak interior floor & verandas
   addStatic((()=>{const b=new MeshBuilder();b.addQuad(-22,0,18,22,0,18,22,0,-46,-22,0,-46,0,1,0,14,20);return b.build();})(), matYard, false);
@@ -1358,7 +1379,7 @@ const lightFixtures = [];
   addWallSeg(-6.5, 0, 1.18, -36.5, 3.4, 0.48, extBrick);
   addWallSeg(6.5, 0, 1.18, -36.5, 3.4, 0.48, extBrick);
 
-  const hWall = 3.65, extT = 0.32;
+  const hWall = 3.60, hFloor2Y = 3.80, hRoofBase = 7.45, extT = 0.32;
   // Front facade (Z = 2.0)
   addWallSeg(-13.25, 0, hWall, 2.0, 3.5, extT, extBrick);
   addWallSeg(-9.0, 0, 0.92, 2.0, 5.0, extT, extBrick);
@@ -1393,11 +1414,47 @@ const lightFixtures = [];
   addWallSeg(15.0, 0, 0.92, -21.5, extT, 5.0, extBrick);
   addWallSeg(15.0, 2.42, hWall, -21.5, extT, 5.0, extBrick);
   addWallSeg(15.0, 0, hWall, -28.0, extT, 8.0, extBrick);
+  // 2nd Floor Exterior Masonry Walls (Y = 3.80m .. 7.45m)
+  addWallSeg(-13.25, hFloor2Y, hRoofBase, 2.0, 3.5, extT, extBrick);
+  addWallSeg(-9.0, hFloor2Y, hFloor2Y + 0.95, 2.0, 5.0, extT, extBrick);
+  addWallSeg(-9.0, hFloor2Y + 2.55, hRoofBase, 2.0, 5.0, extT, extBrick);
+  addWallSeg(-4.10, hFloor2Y, hRoofBase, 2.0, 4.8, extT, extBrick);
+  addWallSeg(0, hFloor2Y + 2.65, hRoofBase, 2.0, 3.4, extT, extBrick);
+  addWallSeg(4.10, hFloor2Y, hRoofBase, 2.0, 4.8, extT, extBrick);
+  addWallSeg(9.0, hFloor2Y, hFloor2Y + 0.95, 2.0, 5.0, extT, extBrick);
+  addWallSeg(9.0, hFloor2Y + 2.55, hRoofBase, 2.0, 5.0, extT, extBrick);
+  addWallSeg(13.25, hFloor2Y, hRoofBase, 2.0, 3.5, extT, extBrick);
+
+  addWallSeg(-13.25, hFloor2Y, hRoofBase, -32.0, 3.5, extT, extBrick);
+  addWallSeg(-9.0, hFloor2Y, hFloor2Y + 0.95, -32.0, 5.0, extT, extBrick);
+  addWallSeg(-9.0, hFloor2Y + 2.55, hRoofBase, -32.0, 5.0, extT, extBrick);
+  addWallSeg(-4.35, hFloor2Y, hRoofBase, -32.0, 4.3, extT, extBrick);
+  addWallSeg(0, hFloor2Y, hFloor2Y + 0.95, -32.0, 4.4, extT, extBrick);
+  addWallSeg(0, hFloor2Y + 2.55, hRoofBase, -32.0, 4.4, extT, extBrick);
+  addWallSeg(4.35, hFloor2Y, hRoofBase, -32.0, 4.3, extT, extBrick);
+  addWallSeg(9.0, hFloor2Y, hFloor2Y + 0.95, -32.0, 5.0, extT, extBrick);
+  addWallSeg(9.0, hFloor2Y + 2.55, hRoofBase, -32.0, 5.0, extT, extBrick);
+  addWallSeg(13.25, hFloor2Y, hRoofBase, -32.0, 3.5, extT, extBrick);
+
+  addWallSeg(-15.0, hFloor2Y, hRoofBase, -2.0, extT, 8.0, extBrick);
+  addWallSeg(-15.0, hFloor2Y, hFloor2Y + 0.95, -8.25, extT, 4.5, extBrick);
+  addWallSeg(-15.0, hFloor2Y + 2.55, hRoofBase, -8.25, extT, 4.5, extBrick);
+  addWallSeg(-15.0, hFloor2Y, hRoofBase, -15.0, extT, 9.0, extBrick);
+  addWallSeg(-15.0, hFloor2Y, hFloor2Y + 0.95, -22.0, extT, 5.0, extBrick);
+  addWallSeg(-15.0, hFloor2Y + 2.55, hRoofBase, -22.0, extT, 5.0, extBrick);
+  addWallSeg(-15.0, hFloor2Y, hRoofBase, -28.25, extT, 7.5, extBrick);
+
+  addWallSeg(15.0, hFloor2Y, hRoofBase, -3.0, extT, 10.0, extBrick);
+  addWallSeg(15.0, hFloor2Y + 2.65, hRoofBase, -9.6, extT, 3.2, extBrick);
+  addWallSeg(15.0, hFloor2Y, hRoofBase, -15.35, extT, 8.3, extBrick);
+  addWallSeg(15.0, hFloor2Y, hFloor2Y + 0.95, -22.0, extT, 5.0, extBrick);
+  addWallSeg(15.0, hFloor2Y + 2.55, hRoofBase, -22.0, extT, 5.0, extBrick);
+  addWallSeg(15.0, hFloor2Y, hRoofBase, -28.25, extT, 7.5, extBrick);
   // Chimney
-  addWallSeg(-10.5, 3.65, 6.6, -14.5, 1.35, 1.35, extBrick, false);
+  addWallSeg(-10.5, hRoofBase, 10.35, -14.5, 1.35, 1.35, extBrick, false);
   addStaticBuilder(extBrick, matBrick);
 
-  // Interior Drywall Partitions (Wide 6.8m grand corridor & 4 large wing rooms)
+  // Interior Drywall Partitions (Ground Floor + 2nd Floor Galleries)
   const intWalls = new MeshBuilder(), intT = 0.26;
   addWallSeg(-3.4, 0, hWall, -1.5, intT, 7.0, intWalls);
   addWallSeg(-3.4, 2.62, hWall, -6.75, intT, 3.5, intWalls);
@@ -1415,35 +1472,63 @@ const lightFixtures = [];
   addWallSeg(5.3, 0, hWall, -14.5, 3.8, intT, intWalls);
   addWallSeg(8.85, 2.62, hWall, -14.5, 3.3, intT, intWalls);
   addWallSeg(12.75, 0, hWall, -14.5, 4.5, intT, intWalls);
+  addWallSeg(-4.8, hFloor2Y, hRoofBase, -1.6, intT, 7.2, intWalls);
+  addWallSeg(-4.8, hFloor2Y + 2.62, hRoofBase, -7.1, intT, 3.8, intWalls);
+  addWallSeg(-4.8, hFloor2Y, hRoofBase, -15.7, intT, 13.4, intWalls);
+  addWallSeg(-4.8, hFloor2Y + 2.62, hRoofBase, -24.3, intT, 3.8, intWalls);
+  addWallSeg(-4.8, hFloor2Y, hRoofBase, -29.1, intT, 5.8, intWalls);
+  addWallSeg(4.2, hFloor2Y, hRoofBase, -1.6, intT, 7.2, intWalls);
+  addWallSeg(4.2, hFloor2Y + 2.62, hRoofBase, -7.1, intT, 3.8, intWalls);
+  addWallSeg(4.2, hFloor2Y, hRoofBase, -15.7, intT, 13.4, intWalls);
+  addWallSeg(4.2, hFloor2Y + 2.62, hRoofBase, -24.3, intT, 3.8, intWalls);
+  addWallSeg(4.2, hFloor2Y, hRoofBase, -29.1, intT, 5.8, intWalls);
   addStaticBuilder(intWalls, matWallInt);
 
-  // Ceiling + Gables
+  // 2nd Floor Structural Deck Slabs + Front Balcony + East Landing
+  const deckMesh = new MeshBuilder();
+  addFloorSlab(-15.0, 15.0, -11.8, 2.0, hWall, hFloor2Y, deckMesh);
+  addFloorSlab(-15.0, 15.0, -32.0, -19.8, hWall, hFloor2Y, deckMesh);
+  addFloorSlab(-15.0, -3.30, -19.8, -11.8, hWall, hFloor2Y, deckMesh);
+  addFloorSlab(-1.10, 15.0, -19.8, -11.8, hWall, hFloor2Y, deckMesh);
+  addFloorSlab(-4.8, 4.8, 2.0, 4.65, hWall, hFloor2Y, deckMesh);
+  addFloorSlab(15.0, 17.55, -11.2, -7.8, hWall, hFloor2Y, deckMesh);
+  addStaticBuilder(deckMesh, matWoodFloor);
+
+  // 2nd Floor Ceiling + Raised Gables
   addStatic((()=>{const b=new MeshBuilder();
-    b.addQuad(-15.0,hWall,-32.0, 15.0,hWall,-32.0, 15.0,hWall,2.0, -15.0,hWall,2.0, 0,-1,0, 6,7);
-    b.addBox(0,4.22,2.0,21.0,1.15,0.30); b.addBox(0,5.20,2.0,11.0,0.90,0.30);
-    b.addBox(0,4.22,-32.0,21.0,1.15,0.30); b.addBox(0,5.20,-32.0,11.0,0.90,0.30);
+    b.addQuad(-15.0,hRoofBase,-32.0, 15.0,hRoofBase,-32.0, 15.0,hRoofBase,2.0, -15.0,hRoofBase,2.0, 0,-1,0, 6,7);
+    b.addBox(0,hRoofBase+0.58,2.0,21.0,1.15,0.30); b.addBox(0,hRoofBase+1.55,2.0,11.0,0.90,0.30);
+    b.addBox(0,hRoofBase+0.58,-32.0,21.0,1.15,0.30); b.addBox(0,hRoofBase+1.55,-32.0,11.0,0.90,0.30);
     return b.build();})(), matCeiling, false);
 
-  // Pitched Slate Roof & Canopy Overhangs
+  // Raised Pitched Slate Roof & Rear Canopy
   addStatic((()=>{const b=new MeshBuilder();
-    b.addQuad(-15.8,3.52,2.8, 0,6.05,2.8, 0,6.05,-32.8, -15.8,3.52,-32.8, -0.17,0.985,0, 7,11);
-    b.addQuad(0,6.05,2.8, 15.8,3.52,2.8, 15.8,3.52,-32.8, 0,6.05,-32.8, 0.17,0.985,0, 7,11);
-    b.addQuad(-4.6,3.20,4.75, 4.6,3.20,4.75, 4.6,3.85,2.0, -4.6,3.85,2.0, 0,0.96,0.25, 3.5,1.5);
+    b.addQuad(-15.8,7.32,2.8, 0,9.85,2.8, 0,9.85,-32.8, -15.8,7.32,-32.8, -0.17,0.985,0, 7,11);
+    b.addQuad(0,9.85,2.8, 15.8,7.32,2.8, 15.8,7.32,-32.8, 0,9.85,-32.8, 0.17,0.985,0, 7,11);
     b.addQuad(-4.4,3.85,-32.0, 4.4,3.85,-32.0, 4.4,3.20,-34.7, -4.4,3.20,-34.7, 0,0.96,-0.25, 3.5,1.5);
     return b.build();})(), matRoof, false);
 
-  // Oak Doors, Window Mullions, Porch Columns & Interior Furniture
+  // Oak Doors, Window Mullions, Balcony Columns, Interior Staircase & Furniture
   const oak = new MeshBuilder();
-  addWallSeg(-3.8, 0, 3.22, 4.45, 0.24, 0.24, oak);
-  addWallSeg(3.8, 0, 3.22, 4.45, 0.24, 0.24, oak);
+  addWallSeg(-4.3, 0, hWall, 4.45, 0.26, 0.26, oak);
+  addWallSeg(4.3, 0, hWall, 4.45, 0.26, 0.26, oak);
   addWallSeg(-3.6, 0, 3.22, -34.45, 0.22, 0.22, oak);
   addWallSeg(3.6, 0, 3.22, -34.45, 0.22, 0.22, oak);
   addWallSeg(-1.58, 0, 2.55, 1.25, 0.09, 1.30, oak);
   addWallSeg(1.58, 0, 2.55, 1.25, 0.09, 1.30, oak);
+  const stairSteps = 16;
+  for (let i = 0; i < stairSteps; i++) {
+    const z0 = -11.8 - (i / stairSteps) * 8.0, z1 = -11.8 - ((i + 1) / stairSteps) * 8.0;
+    const topY = ((i + 1) / stairSteps) * hFloor2Y;
+    oak.addBox(-2.20, topY - 0.11, (z0 + z1) * 0.5, 2.16, 0.22, 0.52);
+  }
+  walkSurfaces.push({ minX:-3.30, maxX:-1.10, minZ:-19.8, maxZ:-11.8, yMinZ:hFloor2Y, yMaxZ:0 });
   oak.addBox(-9.0,0.94,2.0,5.04,0.07,0.38); oak.addBox(-9.0,1.67,2.0,0.08,1.48,0.09);
   oak.addBox(9.0,0.94,2.0,5.04,0.07,0.38);  oak.addBox(9.0,1.67,2.0,0.08,1.48,0.09);
   oak.addBox(-9.0,0.94,-32.0,5.04,0.07,0.38); oak.addBox(-9.0,1.67,-32.0,0.08,1.48,0.09);
   oak.addBox(9.0,0.94,-32.0,5.04,0.07,0.38);  oak.addBox(9.0,1.67,-32.0,0.08,1.48,0.09);
+  oak.addBox(-9.0,hFloor2Y+0.96,2.0,5.04,0.07,0.38); oak.addBox(9.0,hFloor2Y+0.96,2.0,5.04,0.07,0.38);
+  oak.addBox(-9.0,hFloor2Y+0.96,-32.0,5.04,0.07,0.38); oak.addBox(9.0,hFloor2Y+0.96,-32.0,5.04,0.07,0.38);
   // Living Room
   addWallSeg(-9.2, 0.40, 0.48, -6.2, 1.75, 0.96, oak);
   oak.addBox(-9.98,0.20,-6.60,0.08,0.40,0.08); oak.addBox(-8.42,0.20,-6.60,0.08,0.40,0.08);
@@ -1490,23 +1575,45 @@ const lightFixtures = [];
     b.addBox(-13.7,0.66,-26.4,0.48,0.15,0.78);
     return b;})(), matWhite);
 
-  // Outdoor Cargo Crates, Side Alley Cover & Appliances
+  // Outdoor Cargo Crates (climbable front yard), East Exterior Staircase, Railings & 2nd Floor Cover
   const metalApp = new MeshBuilder();
   addWallSeg(14.2, 0, 2.15, -13.6, 0.95, 1.05, metalApp);
   addWallSeg(14.2, 0, 1.75, -16.8, 0.85, 1.10, metalApp);
   addWallSeg(-2.8, 0, 1.12, 9.2, 1.65, 0.92, metalApp);
+  walkSurfaces.push({ minX:-3.625, maxX:-1.975, minZ:8.74, maxZ:9.66, yMinZ:1.12, yMaxZ:1.12 });
   addWallSeg(10.5, 0, 1.25, 7.2, 1.85, 1.05, metalApp);
+  walkSurfaces.push({ minX:9.575, maxX:11.425, minZ:6.675, maxZ:7.725, yMinZ:1.25, yMaxZ:1.25 });
   addWallSeg(-10.5, 0, 1.25, 7.2, 1.85, 1.05, metalApp);
+  walkSurfaces.push({ minX:-11.425, maxX:-9.575, minZ:6.675, maxZ:7.725, yMinZ:1.25, yMaxZ:1.25 });
   addWallSeg(-18.5, 0, 1.48, -1.8, 2.2, 1.45, metalApp);
   addWallSeg(-18.5, 0, 1.55, -15.8, 2.3, 1.55, metalApp);
   addWallSeg(-18.2, 0, 1.45, -29.5, 2.1, 1.45, metalApp);
   addWallSeg(18.5, 0, 1.48, -1.8, 2.2, 1.45, metalApp);
-  addWallSeg(18.5, 0, 1.55, -15.8, 2.3, 1.55, metalApp);
+  addWallSeg(19.6, 0, 1.55, -16.8, 2.0, 1.55, metalApp);
   addWallSeg(18.2, 0, 1.45, -29.5, 2.1, 1.45, metalApp);
+  for (let i = 0; i < stairSteps; i++) {
+    const z0 = -19.0 + (i / stairSteps) * 7.8, z1 = -19.0 + ((i + 1) / stairSteps) * 7.8;
+    const topY = ((i + 1) / stairSteps) * hFloor2Y;
+    metalApp.addBox(16.325, topY - 0.09, (z0 + z1) * 0.5, 2.20, 0.18, 0.50);
+  }
+  walkSurfaces.push({ minX:15.20, maxX:17.45, minZ:-19.0, maxZ:-11.2, yMinZ:0, yMaxZ:hFloor2Y });
+  addWallSeg(17.50, hFloor2Y, hFloor2Y + 0.98, -9.5, 0.14, 3.4, metalApp);
+  addWallSeg(16.325, hFloor2Y, hFloor2Y + 0.98, -7.85, 2.4, 0.14, metalApp);
+  addWallSeg(-2.20, hFloor2Y, hFloor2Y + 0.98, -11.8, 2.24, 0.14, metalApp);
+  addWallSeg(-3.32, hFloor2Y, hFloor2Y + 0.98, -15.8, 0.12, 8.0, metalApp);
+  addWallSeg(-1.08, hFloor2Y, hFloor2Y + 0.98, -15.8, 0.12, 8.0, metalApp);
+  addWallSeg(0, hFloor2Y, hFloor2Y + 0.98, 4.56, 9.6, 0.18, metalApp);
+  addWallSeg(-4.72, hFloor2Y, hFloor2Y + 0.98, 3.3, 0.18, 2.65, metalApp);
+  addWallSeg(4.72, hFloor2Y, hFloor2Y + 0.98, 3.3, 0.18, 2.65, metalApp);
   addWallSeg(-11.5, 0, 1.55, -40.5, 2.4, 1.45, metalApp);
   addWallSeg(11.5, 0, 1.55, -40.5, 2.4, 1.45, metalApp);
-  addWallSeg(-1.45, 0, 1.12, -13.5, 1.25, 0.72, metalApp);
+  addWallSeg(1.55, 0, 1.12, -12.8, 1.25, 0.72, metalApp);
   addWallSeg(1.45, 0, 1.12, -24.5, 1.25, 0.72, metalApp);
+  addWallSeg(-8.5, hFloor2Y, hFloor2Y + 1.12, -10.5, 1.75, 0.95, metalApp);
+  addWallSeg(8.5, hFloor2Y, hFloor2Y + 1.12, -10.5, 1.75, 0.95, metalApp);
+  addWallSeg(0.4, hFloor2Y, hFloor2Y + 1.12, -23.5, 1.65, 0.85, metalApp);
+  addWallSeg(-8.5, hFloor2Y, hFloor2Y + 1.12, -24.5, 1.75, 0.95, metalApp);
+  addWallSeg(8.5, hFloor2Y, hFloor2Y + 1.12, -24.5, 1.75, 0.95, metalApp);
   addStaticBuilder(metalApp, matMetal);
 
   // Flatscreen TV & Planters
@@ -1514,7 +1621,12 @@ const lightFixtures = [];
   addStatic((()=>{const b=new MeshBuilder();b.addBox(-6.2,1.28,7.6,2.6,0.28,0.36);b.addBox(6.2,1.28,7.6,2.6,0.28,0.36);return b.build();})(), matPlanter, false);
 
   envShadowMesh = envShadowBuilder.build();
-  lightFixtures.push([0,hWall-0.02,-5.5,1.6,0.65],[0,hWall-0.02,-18.5,1.6,0.65],[0,hWall-0.02,-28.0,1.6,0.65],[-9.2,hWall-0.02,-6.5,1.8,1.0],[9.2,hWall-0.02,-6.5,1.8,1.0],[-9.2,hWall-0.02,-23.5,1.8,1.0],[9.2,hWall-0.02,-23.5,1.8,1.0]);
+  lightFixtures.push(
+    [0,hWall-0.02,-5.5,1.6,0.65],[0,hWall-0.02,-18.5,1.6,0.65],[0,hWall-0.02,-28.0,1.6,0.65],
+    [-9.2,hWall-0.02,-6.5,1.8,1.0],[9.2,hWall-0.02,-6.5,1.8,1.0],[-9.2,hWall-0.02,-23.5,1.8,1.0],[9.2,hWall-0.02,-23.5,1.8,1.0],
+    [0,hRoofBase-0.02,-5.5,1.6,0.65],[0,hRoofBase-0.02,-21.5,1.6,0.65],
+    [-9.2,hRoofBase-0.02,-6.5,1.8,1.0],[9.2,hRoofBase-0.02,-6.5,1.8,1.0],[-9.2,hRoofBase-0.02,-23.5,1.8,1.0],[9.2,hRoofBase-0.02,-23.5,1.8,1.0]
+  );
 }
 
 // === ARTICULATED 3D HUMAN TACTICAL COMBATANT MESHES ===
@@ -2051,7 +2163,7 @@ const tmpW = new Float32Array(6), tmpM = new Float32Array(6), tmpH = new Float32
 const G = {
   phase: 'TITLE', weapon: 'M4A1', fireMode: 'AUTO',
   mag: { M4A1:30, USPS:12, KARAMBIT:0 }, res: { M4A1:180, USPS:60, KARAMBIT:0 },
-  px:0, py:1.65, pz:13.5, yaw:0, pitch:0, sens:1.0,
+  px:0, footY:0, py:1.65, pz:13.5, velY:0, grounded:true, eyeH:1.65, yaw:0, pitch:0, sens:1.0,
   hp:100, damageFlash:0, timeSinceHit:5,
   moveX:0, moveY:0, velX:0, velZ:0, firing:false, firePressed:false, burst:0, cd:0,
   ads:false, crouch:false, focus:false, focusE:1.0,
@@ -2074,12 +2186,12 @@ const A = {
   suppZ:0, suppRZ:0, suppVis:false, slideZ:0,
   lhX:0,lhY:0,lhZ:0,lhRX:0,lhRY:0,lhRZ:0,
   camP:0, camY:0, shakeX:0, shakeY:0, fovOff:0, roll:0, camPushZ:0, hsZoom:0, autoZoom:0,
-  adsB:0, crouchB:0, moveB:0, runB:0, walkC:0, idleT:0, lastCrouch:false,
+  adsB:0, crouchB:0, deathFallB:0, moveB:0, runB:0, airB:0, walkC:0, idleT:0, lastCrouch:false,
   spSwayX:new Float32Array(2), spSwayY:new Float32Array(2),
   spKickZ:new Float32Array(2), spKickP:new Float32Array(2), spKickY:new Float32Array(2), spKickR:new Float32Array(2),
   spCamImpP:new Float32Array(2), spCamImpY:new Float32Array(2), spCamImpR:new Float32Array(2), spCamBack:new Float32Array(2),
-  spCrouchDip:new Float32Array(2), spStrafeX:new Float32Array(2), spStrafeRoll:new Float32Array(2), spAdsArc:new Float32Array(2),
-  boltC:0, boltLocked:false, slideLocked:false, recP:0, recY:0, shakeE:0, shakePh:0, braceT:0, bracePh:0,
+  spCrouchDip:new Float32Array(2), spStrafeX:new Float32Array(2), spStrafeRoll:new Float32Array(2), spTurnRoll:new Float32Array(2), spAdsArc:new Float32Array(2),
+  boltC:0, boltLocked:false, slideLocked:false, recP:0, recY:0, shakeE:0, shakePh:0, braceT:0, bracePh:0, lookYawImp:0,
   reloading:false, relT:0, relDur:1.85, relEmpty:false, relS1:false, relS2:false, relS3:false, relProg:0,
   switching:false, swT:0, swPh:0, swTarget:null,
   inspecting:false, inspT:0,
@@ -2091,24 +2203,28 @@ function syncEmptyState(w, ammo) {
   if (w === 'USPS') A.slideLocked = (ammo === 0);
 }
 
-// 16 interconnected cover & flanking nodes (verified 0-collision peeks & transitions, all hidden from spawn)
+// 20 interconnected ground + 2nd-floor cover & flanking nodes (verified 0-collision peeks & transitions)
 const COVER_NODES = [
-  { cx:-5.2,  cz:  0.8, px: -7.2, pz:  0.8, spd:2.55, nb:[1] },
-  { cx:-5.2,  cz: -6.4, px: -2.2, pz: -6.4, spd:2.75, nb:[0, 6] },
-  { cx:-12.8, cz:-10.2, px:-13.2, pz: -7.8, spd:2.70, nb:[10] },
-  { cx: 5.2,  cz:  0.8, px:  7.2, pz:  0.8, spd:2.55, nb:[4] },
-  { cx: 5.2,  cz: -6.4, px:  2.2, pz: -6.4, spd:2.75, nb:[3, 8] },
-  { cx: 12.4, cz: -9.8, px: 12.4, pz: -7.8, spd:2.70, nb:[8, 12] },
-  { cx:-8.8,  cz:-16.2, px: -8.8, pz:-12.8, spd:2.65, nb:[1, 7] },
-  { cx:-5.0,  cz:-21.4, px: -2.2, pz:-21.4, spd:2.70, nb:[6, 9] },
-  { cx: 8.8,  cz:-16.2, px:  8.8, pz:-12.8, spd:2.65, nb:[4, 5, 9] },
-  { cx: 5.0,  cz:-21.4, px:  2.2, pz:-21.4, spd:2.70, nb:[7, 8] },
-  { cx:-16.4, cz: -8.4, px:-14.5, pz: -8.4, spd:2.85, nb:[2, 11] },
-  { cx:-16.4, cz:-17.6, px:-16.4, pz:-13.6, spd:2.95, nb:[10, 14] },
-  { cx: 16.4, cz: -8.4, px: 14.5, pz: -8.4, spd:2.85, nb:[5, 13] },
-  { cx: 16.4, cz:-17.6, px: 16.4, pz:-13.6, spd:2.95, nb:[12] },
-  { cx:-16.4, cz:-31.8, px:-16.4, pz:-26.8, spd:2.90, nb:[11, 15] },
-  { cx:-14.2, cz:-40.6, px:-14.2, pz:-37.2, spd:2.80, nb:[14] }
+  { cx:-5.2,  cz:  0.8, px: -7.2, pz:  0.8, spd:2.55, nb:[1], cy:0 },
+  { cx:-5.2,  cz: -6.4, px: -2.2, pz: -6.4, spd:2.75, nb:[0, 6], cy:0 },
+  { cx:-12.8, cz:-10.2, px:-13.2, pz: -7.8, spd:2.70, nb:[10], cy:0 },
+  { cx: 5.2,  cz:  0.8, px:  7.2, pz:  0.8, spd:2.55, nb:[4], cy:0 },
+  { cx: 5.2,  cz: -6.4, px:  2.2, pz: -6.4, spd:2.75, nb:[3, 8], cy:0 },
+  { cx: 12.4, cz: -9.8, px: 12.4, pz: -7.8, spd:2.70, nb:[8, 12], cy:0 },
+  { cx:-8.8,  cz:-16.2, px: -8.8, pz:-12.8, spd:2.65, nb:[1, 7], cy:0 },
+  { cx:-5.0,  cz:-21.4, px: -2.2, pz:-21.4, spd:2.70, nb:[6, 9], cy:0 },
+  { cx: 8.8,  cz:-16.2, px:  8.8, pz:-12.8, spd:2.65, nb:[4, 5, 9], cy:0 },
+  { cx: 5.0,  cz:-21.4, px:  2.2, pz:-21.4, spd:2.70, nb:[7, 8], cy:0 },
+  { cx:-16.4, cz: -8.4, px:-14.5, pz: -8.4, spd:2.85, nb:[2, 11], cy:0 },
+  { cx:-16.4, cz:-17.6, px:-16.4, pz:-13.6, spd:2.95, nb:[10, 14], cy:0 },
+  { cx: 16.4, cz: -8.4, px: 14.5, pz: -8.4, spd:2.85, nb:[5, 13], cy:0 },
+  { cx: 19.6, cz:-18.5, px: 18.1, pz:-17.2, spd:2.95, nb:[12], cy:0 },
+  { cx:-16.4, cz:-31.8, px:-16.4, pz:-26.8, spd:2.90, nb:[11, 15], cy:0 },
+  { cx:-14.2, cz:-40.6, px:-14.2, pz:-37.2, spd:2.80, nb:[14], cy:0 },
+  { cx:-3.2,  cz: -1.2, px: -0.2, pz:  2.8, spd:2.55, nb:[17], cy:3.80 },
+  { cx:-8.5,  cz:-12.2, px: -9.0, pz: -9.2, spd:2.60, nb:[16, 18], cy:3.80 },
+  { cx:-8.5,  cz:-26.2, px: -5.8, pz:-24.5, spd:2.65, nb:[17, 19], cy:3.80 },
+  { cx: 8.5,  cz:-12.2, px:  8.5, pz: -9.2, spd:2.60, nb:[16], cy:3.80 }
 ];
 const tmpLosN = [0,0,0];
 function hasLineOfSight(ax, ay, az, bx, by, bz) {
@@ -2130,8 +2246,9 @@ function computeLeanRollForTarget(t, targetX, targetZ) {
 }
 function makeEnemy(s, nodeIdx, idx) {
   const faceAngle = Math.atan2(G.px - s.cx, G.pz - s.cz) * 57.29578;
+  const ey = s.cy || 0;
   return {
-    x:s.cx, z:s.cz, cx:s.cx, cz:s.cz, px:s.px, pz:s.pz, spd:s.spd, nodeIdx, ph:idx*0.9, hp:1, alive:true,
+    x:s.cx, y:ey, z:s.cz, cx:s.cx, cy:ey, cz:s.cz, px:s.px, py:ey, pz:s.pz, spd:s.spd, nodeIdx, ph:idx*0.9, hp:1, alive:true,
     yaw:faceAngle, walkCycle:idx*1.7, moveSpeedRatio:0, aimWeight:0.25, alertTime:0, burstLeft:0, fireTimer:1.0, muzzleFlash:0,
     crouch:0.86, leanRoll:0, torsoLean:8, recoilKick:0, peekCount:0, aiState:0, stateTimer:0.9 + idx*0.55 + Math.random()*0.8,
     panicTimer:0, losTimer:idx*0.015, lastSees:false,
@@ -2142,7 +2259,7 @@ function makeEnemy(s, nodeIdx, idx) {
 function setupHouseEnemies(waveNum = 1) {
   const desired = Math.min(6 + waveNum, COVER_NODES.length - 2);
   const scored = COVER_NODES.map((s, ni) => {
-    const hidden = !hasLineOfSight(s.cx, 1.48, s.cz, G.px, G.py - 0.12, G.pz);
+    const hidden = !hasLineOfSight(s.cx, (s.cy||0) + 1.48, s.cz, G.px, G.py - 0.12, G.pz);
     const d = Math.hypot(s.cx - G.px, s.cz - G.pz);
     return { s, ni, key: (hidden ? 0 : 1000) - d };
   }).sort((a, b) => a.key - b.key).slice(0, desired);
@@ -2156,13 +2273,41 @@ function setupHouseEnemies(waveNum = 1) {
 setupHouseEnemies(1);
 
 const ONLINE_SPAWNS = [
-  [0, 13.5, 0], [0, -41.5, 180], [-18.5, -15.0, 90],
-  [18.5, -15.0, -90], [-12.5, 10.5, 25], [12.5, -38.5, 155]
+  [0, 0, 13.5, 0], [0, 0, -41.5, 180], [-18.5, 0, -15.0, 90],
+  [18.5, 0, -15.0, -90], [-10.5, 3.80, -6.5, 25], [0, 3.80, -25.0, 180]
 ];
 function applyOnlineSpawn(idx) {
   const sp = ONLINE_SPAWNS[((idx % ONLINE_SPAWNS.length) + ONLINE_SPAWNS.length) % ONLINE_SPAWNS.length];
-  G.px = sp[0]; G.pz = sp[1]; G.py = 1.65; G.yaw = sp[2]; G.pitch = 0;
+  G.px = sp[0]; G.footY = sp[1]; G.pz = sp[2]; G.velY = 0; G.grounded = true;
+  G.eyeH = 1.65; G.py = G.footY + G.eyeH; G.yaw = sp[3]; G.pitch = 0;
   G.velX = 0; G.velZ = 0;
+}
+
+function resetDeathFall() {
+  A.deathFallB = 0;
+  A.spCamImpP[0] = A.spCamImpP[1] = 0;
+  A.spCamImpR[0] = A.spCamImpR[1] = 0;
+  A.spCamImpY[0] = A.spCamImpY[1] = 0;
+  A.recP = A.recY = 0;
+}
+function triggerJump() {
+  if (G.phase !== 'PLAYING' || (G.isOnline && G.onlineRespawnT > 0) || !G.grounded) return;
+  G.grounded = false; G.crouch = false; G.velY = 7.35;
+  A.spCrouchDip[1] += 0.28; A.spCamImpP[1] += 13;
+  A.spCamImpR[1] += (Math.random() < 0.5 ? 1 : -1) * 5.5;
+  A.spKickP[1] -= 24; A.spKickZ[1] -= 0.14;
+  A.fovOff = Math.min(4.5, A.fovOff + 1.1);
+}
+function triggerLanding(impactSpeed) {
+  const imp = clamp(impactSpeed / 7.5, 0.25, 1.35);
+  A.spCrouchDip[1] -= imp * 0.62; A.spCamImpP[1] -= imp * 22;
+  A.spCamImpR[1] += (Math.random() < 0.5 ? 1 : -1) * imp * 11;
+  A.spKickP[1] += imp * 34; A.spKickZ[1] += imp * 0.22;
+  A.shakeE = Math.min(1.1, A.shakeE + imp * 0.32);
+}
+function triggerHitFlinch(rollDir) {
+  A.spCamImpP[1] += 26; A.spCamImpR[1] += rollDir * 32; A.spCamImpY[1] += rollDir * 16;
+  A.spCamBack[1] += 0.45; A.shakeE = Math.min(1.2, A.shakeE + 0.55);
 }
 
 function startGame() {
@@ -2170,7 +2315,7 @@ function startGame() {
   enterFullscreen();
   G.isOnline = false; G.onlineRoom = ''; G.onlineRespawnT = 0; G.remotes = [];
   G.phase = 'PLAYING';
-  G.px = 0; G.py = 1.65; G.pz = 13.5; G.yaw = 0; G.pitch = 0;
+  G.px = 0; G.footY = 0; G.eyeH = 1.65; G.py = 1.65; G.pz = 13.5; G.velY = 0; G.grounded = true; G.yaw = 0; G.pitch = 0;
   G.hp = 100; G.damageFlash = 0; G.timeSinceHit = 5;
   G.velX = 0; G.velZ = 0;
   G.score = 0; G.wave = 1; G.waveTransitionPending = false; G.waveClearTimer = 0;
@@ -2178,7 +2323,7 @@ function startGame() {
   G.focusE = 1; G.focus = false; G.ads = false; G.crouch = false; G.firing = false;
   G.mag = {M4A1:30, USPS:12, KARAMBIT:0}; G.res = {M4A1:180, USPS:60, KARAMBIT:0};
   G.weapon = 'M4A1'; A.reloading = false; A.switching = false; A.inspecting = false; A.togglingSupp = false;
-  A.lastCrouch = false;
+  A.lastCrouch = false; resetDeathFall();
   syncEmptyState('M4A1', 30); syncEmptyState('USPS', 12);
   G.decals.forEach(d=>d.a=false);
   G.tracers.forEach(tr=>tr.a=false);
@@ -2210,7 +2355,7 @@ function startOnlineMatch(roomCode, mode, spawnIdx) {
   G.focusE = 1; G.focus = false; G.ads = false; G.crouch = false; G.firing = false;
   G.mag = {M4A1:30, USPS:12, KARAMBIT:0}; G.res = {M4A1:180, USPS:60, KARAMBIT:0};
   G.weapon = 'M4A1'; A.reloading = false; A.switching = false; A.inspecting = false; A.togglingSupp = false;
-  A.lastCrouch = false;
+  A.lastCrouch = false; resetDeathFall();
   syncEmptyState('M4A1', 30); syncEmptyState('USPS', 12);
   G.decals.forEach(d=>d.a=false);
   G.tracers.forEach(tr=>tr.a=false);
@@ -2227,7 +2372,7 @@ function startOnlineMatch(roomCode, mode, spawnIdx) {
 function leaveOnlineMatch() {
   NET.leave();
   G.isOnline = false; G.onlineRoom = ''; G.onlineRespawnT = 0; G.remotes = []; G.remoteMap = {};
-  G.phase = 'TITLE'; G.firing = false;
+  G.phase = 'TITLE'; G.firing = false; resetDeathFall();
   setupHouseEnemies(1);
   document.getElementById('hud').style.display = 'none';
   document.getElementById('pauseOverlay').style.display = 'none';
@@ -2402,7 +2547,7 @@ const NET = {
     if (!r.alive || r.weapon === 'KARAMBIT') return;
     const modelYaw = 180 - r.yaw, yr = modelYaw * DEG, fx = Math.sin(yr), fz = Math.cos(yr);
     const pr = r.pitch * DEG, cp = Math.cos(pr), dx = fx * cp, dy = Math.sin(pr), dz = fz * cp;
-    const ox = r.x + fx * 0.70, oy = 1.32 - r.crouch * 0.34, oz = r.z + fz * 0.70;
+    const ox = r.x + fx * 0.70, oy = (r.y || 0) + 1.32 - r.crouch * 0.34, oz = r.z + fz * 0.70;
     const tr = G.tracers[G.tIdx]; G.tIdx = (G.tIdx + 1) % G.tracers.length;
     tr.a = true; tr.enemy = true; tr.x0 = ox; tr.y0 = oy; tr.z0 = oz;
     tr.x1 = ox + dx * 28; tr.y1 = oy + dy * 28; tr.z1 = oz + dz * 28; tr.age = 0; tr.life = 0.085;
@@ -2430,13 +2575,14 @@ const NET = {
           yaw: msg.yaw, tyaw: msg.yaw, pitch: msg.pitch, crouch: msg.crouch, tcrouch: msg.crouch,
           lean: msg.lean || 0, weapon: msg.weapon || 'M4A1', hp: msg.hp ?? 100, alive: msg.alive !== false,
           kills: msg.kills || 0, deaths: msg.deaths || 0, shotSeq: msg.shotSeq || 0,
-          walkCycle: 0, moveSpeedRatio: 0, muzzleFlash: 0, recoilKick: 0, flash: 0, ph: Math.random() * 6
+          walkCycle: 0, moveSpeedRatio: 0, muzzleFlash: 0, recoilKick: 0, flash: 0, fallAngle: 0, ph: Math.random() * 6
         };
         this.remoteMap[msg.id] = r;
         G.remotes = Object.values(this.remoteMap);
       } else {
         const jump = Math.abs(msg.x - r.tx) + Math.abs(msg.z - r.tz);
         if (jump > 8 || (!r.alive && msg.alive)) { r.x = msg.x; r.y = msg.y; r.z = msg.z; r.yaw = msg.yaw; }
+        if (!r.alive && msg.alive) r.fallAngle = 0;
         r.callsign = msg.callsign || r.callsign;
         r.tx = msg.x; r.ty = msg.y; r.tz = msg.z; r.tyaw = msg.yaw; r.pitch = msg.pitch;
         r.tcrouch = msg.crouch; r.lean = msg.lean || 0; r.weapon = msg.weapon || 'M4A1';
@@ -2460,11 +2606,10 @@ const NET = {
       if (msg.targetId === this.selfId && G.isOnline && G.phase === 'PLAYING' && G.onlineRespawnT <= 0 && G.onlineHpProt <= 0 && G.hp > 0) {
         G.hp = Math.max(0, G.hp - (msg.dmg || 45));
         G.damageFlash = 0.85; G.timeSinceHit = 0;
-        A.spSwayX[1] = clamp(A.spSwayX[1] - (Math.random()*2-1)*0.18, -0.44, 0.44);
-        A.spSwayY[1] = clamp(A.spSwayY[1] - 0.16, -0.34, 0.34);
+        triggerHitFlinch(Math.random() < 0.5 ? 1 : -1);
         if (G.hp <= 0) {
-          G.onlineDeaths++; G.onlineRespawnT = 2.2; G.firing = false; G.ads = false;
-          G.kfText = 'DOWNED BY ' + (msg.attackerName || 'OPERATOR').toUpperCase(); G.kfA = 2.2;
+          G.onlineDeaths++; G.onlineRespawnT = 2.1; G.firing = false; G.ads = false;
+          G.kfText = 'DOWNED BY ' + (msg.attackerName || 'OPERATOR').toUpperCase(); G.kfA = 2.1;
           this.send({ type: 'ELIM', attackerId: msg.attackerId, victimId: this.selfId, victimName: this.callsign, crit: !!msg.crit });
         }
       }
@@ -2485,10 +2630,10 @@ const NET = {
     this.poseAccum = 0;
     this.send({
       type: 'POSE', id: this.selfId, callsign: this.callsign,
-      x: +G.px.toFixed(3), y: +G.py.toFixed(3), z: +G.pz.toFixed(3),
+      x: +G.px.toFixed(3), y: +G.footY.toFixed(3), z: +G.pz.toFixed(3),
       yaw: +G.yaw.toFixed(1), pitch: +G.pitch.toFixed(1),
       crouch: +A.crouchB.toFixed(2), lean: +(A.spStrafeRoll[0]*1.35).toFixed(1),
-      weapon: G.weapon, hp: Math.round(G.hp), alive: G.onlineRespawnT <= 0,
+      weapon: G.weapon, hp: Math.round(G.hp), alive: G.hp > 0 && G.onlineRespawnT <= 0,
       kills: G.onlineKills, deaths: G.onlineDeaths, shotSeq: G.localShotSeq
     });
   },
@@ -2550,14 +2695,14 @@ function fireWeapon() {
     const yr = G.yaw * DEG, pr = G.pitch * DEG, fx = Math.sin(yr)*Math.cos(pr), fz = -Math.cos(yr)*Math.cos(pr);
     for (const t of G.targets) {
       if (!t.alive) continue;
-      const dx = t.x - G.px, dz = t.z - G.pz, d = Math.hypot(dx, dz);
-      if (d < 3.4 && (dx*fx + dz*fz)/Math.max(d,0.01) > 0.45) { applyTargetHit(t, spec.dmg, true, t.x, 1.30, t.z, fx, fz); break; }
+      const dx = t.x - G.px, dy = (t.y || 0) - G.footY, dz = t.z - G.pz, d = Math.hypot(dx, dz);
+      if (d < 3.4 && Math.abs(dy) < 1.8 && (dx*fx + dz*fz)/Math.max(d,0.01) > 0.45) { applyTargetHit(t, spec.dmg, true, t.x, (t.y||0)+1.30, t.z, fx, fz); break; }
     }
     if (G.isOnline && G.onlineMode === 'PVP') {
       for (const r of G.remotes) {
         if (!r.alive) continue;
-        const dx = r.x - G.px, dz = r.z - G.pz, d = Math.hypot(dx, dz);
-        if (d < 3.4 && (dx*fx + dz*fz)/Math.max(d,0.01) > 0.45) { hitRemoteOperator(r, 100, true, r.x, 1.30, r.z, fx, fz); break; }
+        const dx = r.x - G.px, dy = (r.y || 0) - G.footY, dz = r.z - G.pz, d = Math.hypot(dx, dz);
+        if (d < 3.4 && Math.abs(dy) < 1.8 && (dx*fx + dz*fz)/Math.max(d,0.01) > 0.45) { hitRemoteOperator(r, 100, true, r.x, (r.y||0)+1.30, r.z, fx, fz); break; }
       }
     }
     return;
@@ -2623,34 +2768,34 @@ function fireWeapon() {
     const d = intersectRayAABB(G.px, G.py, G.pz, dx, dy, dz, b, bestD, tmpShotN);
     if (d >= 0 && d <= bestD) { bestD = d; kind = 1; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
   }
-  if (dy < -1e-4) {
+  if (dy < -1e-4 && G.py > 0) {
     const fd = -G.py / dy;
     if (fd >= 0 && fd <= bestD) { bestD = fd; kind = 1; hnx=0; hny=1; hnz=0; }
   }
   for (const t of G.targets) {
     if (!t.alive) continue;
-    const crouchDrop = t.crouch * 0.34;
+    const crouchDrop = t.crouch * 0.34, ty = t.y || 0;
     const yRad = t.yaw * DEG, erx = Math.cos(yRad), erz = -Math.sin(yRad);
     const leanShift = -Math.sin(t.leanRoll * DEG) * 0.44;
-    const hd = intersectRaySphere(G.px, G.py, G.pz, dx, dy, dz, t.x + erx*leanShift, 1.60 - crouchDrop, t.z + erz*leanShift, 0.20, bestD);
+    const hd = intersectRaySphere(G.px, G.py, G.pz, dx, dy, dz, t.x + erx*leanShift, ty + 1.60 - crouchDrop, t.z + erz*leanShift, 0.20, bestD);
     if (hd >= 0 && hd <= bestD) { bestD = hd; kind = 3; hT = t; hR = null; hnx=-dx; hny=0; hnz=-dz; }
     const midX = t.x + erx*(leanShift*0.5), midZ = t.z + erz*(leanShift*0.5);
     const padX = 0.31 + Math.abs(erx*leanShift)*0.5, padZ = 0.26 + Math.abs(erz*leanShift)*0.5;
-    tmpBox[0]=midX-padX; tmpBox[1]=0.06; tmpBox[2]=midZ-padZ; tmpBox[3]=midX+padX; tmpBox[4]=1.48-crouchDrop; tmpBox[5]=midZ+padZ;
+    tmpBox[0]=midX-padX; tmpBox[1]=ty+0.06; tmpBox[2]=midZ-padZ; tmpBox[3]=midX+padX; tmpBox[4]=ty+1.48-crouchDrop; tmpBox[5]=midZ+padZ;
     const bd = intersectRayAABB(G.px, G.py, G.pz, dx, dy, dz, tmpBox, bestD, tmpShotN);
     if (bd >= 0 && bd <= bestD) { bestD = bd; kind = 2; hT = t; hR = null; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
   }
   if (G.isOnline && G.onlineMode === 'PVP') {
     for (const r of G.remotes) {
       if (!r.alive) continue;
-      const crouchDrop = r.crouch * 0.34, modelYaw = 180 - r.yaw;
+      const crouchDrop = r.crouch * 0.34, ry0 = r.y || 0, modelYaw = 180 - r.yaw;
       const yRad = modelYaw * DEG, erx = Math.cos(yRad), erz = -Math.sin(yRad);
       const leanShift = -Math.sin(r.lean * DEG) * 0.44;
-      const hd = intersectRaySphere(G.px, G.py, G.pz, dx, dy, dz, r.x + erx*leanShift, 1.60 - crouchDrop, r.z + erz*leanShift, 0.21, bestD);
+      const hd = intersectRaySphere(G.px, G.py, G.pz, dx, dy, dz, r.x + erx*leanShift, ry0 + 1.60 - crouchDrop, r.z + erz*leanShift, 0.21, bestD);
       if (hd >= 0 && hd <= bestD) { bestD = hd; kind = 7; hR = r; hT = null; hnx=-dx; hny=0; hnz=-dz; }
       const midX = r.x + erx*(leanShift*0.5), midZ = r.z + erz*(leanShift*0.5);
       const padX = 0.32 + Math.abs(erx*leanShift)*0.5, padZ = 0.27 + Math.abs(erz*leanShift)*0.5;
-      tmpBox[0]=midX-padX; tmpBox[1]=0.06; tmpBox[2]=midZ-padZ; tmpBox[3]=midX+padX; tmpBox[4]=1.48-crouchDrop; tmpBox[5]=midZ+padZ;
+      tmpBox[0]=midX-padX; tmpBox[1]=ry0+0.06; tmpBox[2]=midZ-padZ; tmpBox[3]=midX+padX; tmpBox[4]=ry0+1.48-crouchDrop; tmpBox[5]=midZ+padZ;
       const bd = intersectRayAABB(G.px, G.py, G.pz, dx, dy, dz, tmpBox, bestD, tmpShotN);
       if (bd >= 0 && bd <= bestD) { bestD = bd; kind = 6; hR = r; hT = null; hnx=tmpShotN[0]; hny=tmpShotN[1]; hnz=tmpShotN[2]; }
     }
@@ -2665,10 +2810,11 @@ function fireWeapon() {
   const hx = G.px + dx*bestD, hy = G.py + dy*bestD, hz = G.pz + dz*bestD;
   for (const t of G.targets) {
     if (!t.alive || t === hT) continue;
-    const ex = t.x - G.px, ey = (1.25 - t.crouch*0.26) - G.py, ez = t.z - G.pz;
+    const ty = t.y || 0;
+    const ex = t.x - G.px, ey = (ty + 1.25 - t.crouch*0.26) - G.py, ez = t.z - G.pz;
     const proj = ex*dx + ey*dy + ez*dz;
     if (proj > 0 && proj < bestD + 0.8) {
-      const px = G.px + dx*proj - t.x, py = G.py + dy*proj - (1.25 - t.crouch*0.26), pz = G.pz + dz*proj - t.z;
+      const px = G.px + dx*proj - t.x, py = G.py + dy*proj - (ty + 1.25 - t.crouch*0.26), pz = G.pz + dz*proj - t.z;
       if (px*px + py*py + pz*pz < 4.5) {
         t.panicTimer = 1.35;
         if (t.aiState === 1) { t.aiState = 2; t.stateTimer = 0.8 + Math.random()*0.7; }
@@ -2767,6 +2913,9 @@ function spawnSmoke(x,y,z,big) {
 function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   A.idleT += dt;
   A.shakePh += dt * 21;
+  const isDowned = G.isOnline && G.onlineRespawnT > 0 && !titleMode;
+  A.deathFallB = expDecay(A.deathFallB, isDowned ? 1 : 0, isDowned ? 5.8 : 18, dt);
+  A.airB = expDecay(A.airB, (!titleMode && !G.grounded) ? 1 : 0, 12, dt);
 
   if (G.crouch !== A.lastCrouch) {
     A.lastCrouch = G.crouch;
@@ -2776,29 +2925,31 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
     A.spKickP[1] += G.crouch ? 18 : -14;
   }
 
-  const effAds = G.ads && !A.reloading && !A.switching && !A.togglingSupp && !A.inspecting && G.weapon !== 'KARAMBIT';
+  const effAds = G.ads && !isDowned && !A.reloading && !A.switching && !A.togglingSupp && !A.inspecting && G.weapon !== 'KARAMBIT';
   A.adsB = expDecay(A.adsB, effAds ? 1 : 0, 12.5, dt);
   const adsArc = A.adsB * (1 - A.adsB) * 4;
   A.crouchB = expDecay(A.crouchB, G.crouch ? 1 : 0, 8.8, dt);
 
   springStep(A.spSwayX, 0, 86, 13.5, dt);
   springStep(A.spSwayY, 0, 92, 14.2, dt);
+  springStep(A.spTurnRoll, A.lookYawImp * (1 - A.adsB * 0.72), 95, 14.5, dt);
+  A.lookYawImp = expDecay(A.lookYawImp, 0, 16, dt);
   springStep(A.spStrafeX, -strafeInput * 0.016 * (1 - A.adsB * 0.72), 88, 14.8, dt);
   springStep(A.spStrafeRoll, -strafeInput * (effAds ? 0.65 : 2.65), 82, 14.2, dt);
   springStep(A.spCrouchDip, 0, 105, 17.5, dt);
 
-  A.moveB = expDecay(A.moveB, clamp(moveLen, 0, 1), 10.0, dt);
-  const wantsJog = moveLen > 0.56 && !effAds && !G.crouch && !A.reloading && !A.inspecting && !A.togglingSupp;
+  A.moveB = expDecay(A.moveB, isDowned ? 0 : clamp(moveLen, 0, 1), 10.0, dt);
+  const wantsJog = moveLen > 0.56 && G.grounded && !isDowned && !effAds && !G.crouch && !A.reloading && !A.inspecting && !A.togglingSupp;
   A.runB = expDecay(A.runB, wantsJog ? clamp((moveLen - 0.52) / 0.48, 0, 1) : 0, 7.2, dt);
 
   const strideFreq = G.crouch ? 6.8 : (effAds ? 7.5 : (9.8 + A.runB * 2.1));
-  A.walkC += dt * strideFreq * A.moveB;
-  const bobScale = A.moveB * (1 - A.adsB * 0.80);
+  A.walkC += dt * strideFreq * A.moveB * (1 - A.airB * 0.85);
+  const bobScale = A.moveB * (1 - A.adsB * 0.80) * (1 - A.airB * 0.88);
   const stepRaw = Math.sin(A.walkC);
   const bobX = Math.sin(A.walkC * 0.5) * (0.0155 + A.runB * 0.0085) * bobScale;
-  const bobY = (-Math.abs(stepRaw) * (0.0160 + A.runB * 0.0095) + Math.sin(A.walkC * 2) * 0.0034) * bobScale;
+  const bobY = (-Math.abs(stepRaw) * (0.0160 + A.runB * 0.0095) + Math.sin(A.walkC * 2) * 0.0034) * bobScale - A.airB * 0.012;
   const bobZ = -Math.abs(Math.cos(A.walkC * 0.5)) * (0.0110 + A.runB * 0.0065) * bobScale * (0.45 + Math.abs(forwardInput) * 0.55);
-  const bobPitch = (Math.sin(A.walkC * 2) * 1.45 - Math.abs(stepRaw) * (1.85 + A.runB * 1.1)) * bobScale;
+  const bobPitch = (Math.sin(A.walkC * 2) * 1.45 - Math.abs(stepRaw) * (1.85 + A.runB * 1.1)) * bobScale - A.airB * 2.8;
   const bobYaw = Math.sin(A.walkC * 0.5) * (1.85 + A.runB * 1.55) * bobScale;
   const bobRoll = Math.cos(A.walkC * 0.5) * (2.65 + A.runB * 2.25) * bobScale;
 
@@ -2820,22 +2971,24 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   springStep(A.spCamImpR, 0, 152, 18.0, dt);
 
   A.boltC = expDecay(A.boltC, 0, 22, dt); A.trigPull = expDecay(A.trigPull, 0, 26, dt);
-  A.shakeE = expDecay(A.shakeE, 0, A.reloading ? 34.0 : 10.5, dt); A.fovOff = expDecay(A.fovOff, 0, 12.5, dt);
+  A.shakeE = expDecay(A.shakeE, 0, A.reloading ? 34.0 : 10.5, dt);
+  A.fovOff = expDecay(A.fovOff, A.runB * (1 - A.adsB) * 3.4, 11.0, dt);
   A.hsZoom = expDecay(A.hsZoom, 0, 8.2, dt); A.autoZoom = 0;
 
-  A.camP = expDecay(A.camP, A.recP, 24, dt) + A.spCamImpP[0] - Math.abs(stepRaw) * (0.42 + A.runB * 0.25) * A.moveB * (1 - A.adsB * 0.78);
-  A.camY = expDecay(A.camY, A.recY, 24, dt) + A.spCamImpY[0] + Math.sin(A.walkC * 0.5) * 0.22 * A.moveB * (1 - A.adsB * 0.78);
+  const groundBob = A.moveB * (1 - A.adsB * 0.78) * (1 - A.airB * 0.85);
+  A.camP = expDecay(A.camP, A.recP, 24, dt) + A.spCamImpP[0] - Math.abs(stepRaw) * (0.48 + A.runB * 0.28) * groundBob + A.deathFallB * 11.5;
+  A.camY = expDecay(A.camY, A.recY, 24, dt) + A.spCamImpY[0] + Math.sin(A.walkC * 0.5) * 0.24 * groundBob;
   A.recP = expDecay(A.recP, 0, 6.4, dt); A.recY = expDecay(A.recY, 0, 7.6, dt);
 
   const shakeMul = A.reloading ? 0.0 : 1.0;
   const shX = Math.sin(A.shakePh * 1.13) * A.shakeE * 0.0085 * shakeMul;
   const shY = Math.cos(A.shakePh * 1.37) * A.shakeE * 0.0095 * shakeMul;
-  const camBobX = Math.sin(A.walkC * 0.5) * 0.013 * A.moveB * (1 - A.adsB * 0.74);
-  const camBobY = (-Math.abs(stepRaw) * (0.022 + A.runB * 0.008) + Math.sin(A.walkC * 2) * 0.0042) * A.moveB * (1 - A.adsB * 0.72);
-  const camBobR = Math.cos(A.walkC * 0.5) * (0.76 + A.runB * 0.45) * A.moveB * (1 - A.adsB * 0.74);
+  const camBobX = Math.sin(A.walkC * 0.5) * 0.014 * groundBob;
+  const camBobY = (-Math.abs(stepRaw) * (0.025 + A.runB * 0.009) + Math.sin(A.walkC * 2) * 0.0046) * groundBob;
+  const camBobR = Math.cos(A.walkC * 0.5) * (0.82 + A.runB * 0.48) * groundBob;
   A.shakeX = shX + camBobX;
-  A.shakeY = shY + camBobY + A.spCrouchDip[0] * 0.068;
-  A.roll = A.spStrafeRoll[0] * 0.46 + camBobR + A.spCamImpR[0];
+  A.shakeY = shY + camBobY + A.spCrouchDip[0] * 0.072;
+  A.roll = A.spStrafeRoll[0] * 0.48 + A.spTurnRoll[0] * 0.85 + camBobR + A.spCamImpR[0] + A.deathFallB * 18.5;
 
   let bx=0,by=0,bz=0,brx=0,bry=0,brz=0;
   if (G.weapon==='M4A1') {
@@ -2985,11 +3138,11 @@ function updateAnimator(dt, moveLen, strafeInput, forwardInput, titleMode) {
   const braceLeanZ = -A.braceT * 0.008;
   const braceLeanP = -A.braceT * 1.45;
   A.px = bx + bobX + breatheX + sx * 0.85 * sc;
-  A.py = by + bobY + breatheY + sy * 0.68 * sc + A.spCrouchDip[0] * 0.022 + A.spKickZ[0] * 0.018 + A.spKickP[0] * 0.00055;
-  A.pz = bz + bobZ + A.spKickZ[0] + braceLeanZ;
-  A.rx = brx + bobPitch + A.spKickP[0] + braceLeanP + sy * 78 * sc + breatheR * 0.42;
+  A.py = by + bobY + breatheY + sy * 0.68 * sc + A.spCrouchDip[0] * 0.022 + A.spKickZ[0] * 0.018 + A.spKickP[0] * 0.00055 - A.deathFallB * 0.32;
+  A.pz = bz + bobZ + A.spKickZ[0] + braceLeanZ + A.deathFallB * 0.10;
+  A.rx = brx + bobPitch + A.spKickP[0] + braceLeanP + sy * 78 * sc + breatheR * 0.42 - A.deathFallB * 36;
   A.ry = bry + bobYaw + A.spKickY[0] + sx * -105 * sc + breatheYaw;
-  A.rz = brz + bobRoll + A.spKickR[0] + breatheR + sx * 220 * (1 - A.adsB * 0.65);
+  A.rz = brz + bobRoll + A.spKickR[0] + breatheR + sx * 220 * (1 - A.adsB * 0.65) + A.deathFallB * 24;
 }
 
 // === RENDER LOOP ===
@@ -3044,12 +3197,14 @@ let lookTouchId = null, lastLX = 0, lastLY = 0;
 
 function onLookDelta(dx, dy) {
   if (G.phase !== 'PLAYING') return;
+  const isDowned = G.isOnline && G.onlineRespawnT > 0;
   const cdx = clamp(dx, -90, 90), cdy = clamp(dy, -90, 90);
-  const sc = 0.22 * G.sens * (G.ads ? 0.55 : 1.0);
+  const sc = 0.22 * G.sens * (G.ads ? 0.55 : 1.0) * (isDowned ? 0.35 : 1.0);
   G.yaw += cdx * sc;
-  G.pitch = clamp(G.pitch - cdy * sc, -55, 65);
+  G.pitch = clamp(G.pitch - cdy * sc, isDowned ? -35 : -55, isDowned ? 25 : 65);
   A.spSwayX[1] = clamp(A.spSwayX[1] - cdx * sc * 0.068, -0.44, 0.44);
   A.spSwayY[1] = clamp(A.spSwayY[1] + cdy * sc * 0.052, -0.34, 0.34);
+  A.lookYawImp = clamp(A.lookYawImp + cdx * sc * 0.28, -2.6, 2.6);
 }
 
 let lookStartLeft = false;
@@ -3106,6 +3261,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') toggleSuppressor();
   if (e.code === 'KeyF' && !A.reloading && !A.switching && !A.togglingSupp && !A.inspecting) { G.ads=false; A.inspecting=true; A.inspT=0; }
   if (e.code === 'KeyC') G.crouch = !G.crouch;
+  if (e.code === 'Space') { e.preventDefault(); triggerJump(); }
   if (e.code === 'KeyB' && G.weapon==='M4A1') { G.fireMode = G.fireMode==='AUTO'?'BURST':(G.fireMode==='BURST'?'SEMI':'AUTO'); sound.playDry(); }
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { if (G.focus || G.focusE>0.15) G.focus = !G.focus; }
 });
@@ -3210,6 +3366,7 @@ function bindLookDragButton(el, onTap) {
 }
 bindLookDragButton(document.getElementById('btnAds'), () => { G.ads = !G.ads; });
 bindLookDragButton(document.getElementById('btnCrouch'), () => { G.crouch = !G.crouch; });
+bindLookDragButton(document.getElementById('btnJump'), () => triggerJump());
 bindLookDragButton(document.getElementById('btnReload'), () => triggerReload());
 document.getElementById('wM4').onclick = () => switchWeapon('M4A1');
 document.getElementById('wUsp').onclick = () => switchWeapon('USPS');
@@ -3305,10 +3462,12 @@ function tick(now) {
       G.onlineRespawnT -= dt;
       if (G.onlineRespawnT <= 0) {
         G.onlineRespawnT = 0; G.hp = 100; G.onlineHpProt = 1.6; G.damageFlash = 0;
+        G.crouch = false; G.ads = false; resetDeathFall();
         const me = NET.roster.find(r => r.id === NET.selfId);
         applyOnlineSpawn(((me ? me.spawnIdx : 0) + G.onlineDeaths) % ONLINE_SPAWNS.length);
         G.mag.M4A1 = WEAPONS.M4A1.mag; G.mag.USPS = WEAPONS.USPS.mag;
         G.kfText = 'DEPLOYED'; G.kfA = 1.5;
+        NET.poseAccum = 1; NET.sendPose(0);
       }
     }
 
@@ -3322,7 +3481,8 @@ function tick(now) {
     G.damageFlash = Math.max(0, G.damageFlash - dt * 1.9);
     if (G.timeSinceHit > 3.6 && G.hp > 0 && G.hp < 100) G.hp = Math.min(100, G.hp + dt * 10);
 
-    const canAct = !(G.isOnline && G.onlineRespawnT > 0);
+    const isDowned = G.isOnline && G.onlineRespawnT > 0;
+    const canAct = !isDowned;
     let mx = canAct ? (G.moveX + (keys.KeyD?1:0) - (keys.KeyA?1:0)) : 0;
     let my = canAct ? (G.moveY + (keys.KeyW?1:0) - (keys.KeyS?1:0)) : 0;
     const ml = Math.hypot(mx, my);
@@ -3339,17 +3499,30 @@ function tick(now) {
     G.velX = expDecay(G.velX, tVx, acc, moveDt);
     G.velZ = expDecay(G.velZ, tVz, acc, moveDt);
     const velSpd = Math.hypot(G.velX, G.velZ);
-    if (velSpd > 0.01) {
+    if (canAct && velSpd > 0.01) {
       const nx = G.px + G.velX * moveDt, nz = G.pz + G.velZ * moveDt;
-      const r = 0.40;
+      const r = 0.40, bodyMin = G.footY + 0.42, bodyMax = G.footY + (G.crouch ? 1.18 : 1.72);
       let hx = false, hz = false;
       for (const b of colliders) {
-        if (G.py>b[1]&&0.25<b[4]&&nx+r>b[0]&&nx-r<b[3]&&G.pz+r>b[2]&&G.pz-r<b[5]) hx=true;
-        if (G.py>b[1]&&0.25<b[4]&&G.px+r>b[0]&&G.px-r<b[3]&&nz+r>b[2]&&nz-r<b[5]) hz=true;
+        if (bodyMax>b[1]&&bodyMin<b[4]&&nx+r>b[0]&&nx-r<b[3]&&G.pz+r>b[2]&&G.pz-r<b[5]) hx=true;
+        if (bodyMax>b[1]&&bodyMin<b[4]&&G.px+r>b[0]&&G.px-r<b[3]&&nz+r>b[2]&&nz-r<b[5]) hz=true;
       }
       if (!hx) G.px = nx; if (!hz) G.pz = nz;
     }
-    G.py = expDecay(G.py, G.crouch ? 1.08 : 1.65, 10, dt);
+    if (canAct) {
+      const wasG = G.grounded;
+      G.velY -= 19.5 * moveDt;
+      G.footY += G.velY * moveDt;
+      const gy = window._resolveGroundHeight(G.px, G.pz, G.footY);
+      if (G.footY <= gy + 0.01 && G.velY <= 0) {
+        if (!wasG && G.velY < -2.0) triggerLanding(-G.velY);
+        G.footY = gy; G.velY = 0; G.grounded = true;
+      } else {
+        G.grounded = false;
+      }
+    }
+    G.eyeH = expDecay(G.eyeH, isDowned ? 0.48 : (G.crouch ? 1.08 : 1.65), isDowned ? 6.0 : 10, dt);
+    G.py = G.footY + G.eyeH;
 
     updateAnimator(dt * (activeFocus ? 0.62 : 1.0), clamp(velSpd / 5.8, 0, 1), mx, my, false);
 
@@ -3367,7 +3540,7 @@ function tick(now) {
     G.flashT = Math.max(0, G.flashT - simDt);
     G.pI = expDecay(G.pI, 0, 18, dt);
     if (G.streakT > 0) { G.streakT -= dt; if (G.streakT <= 0) G.streak = 0; }
-    updateWorld(simDt, true);
+    updateWorld(simDt, !G.isOnline || G.onlineMode === 'COOP');
     updatePools(simDt);
     if (G.isOnline) {
       for (const r of G.remotes) {
@@ -3375,6 +3548,7 @@ function tick(now) {
         r.flash = Math.max(0, r.flash - dt*5);
         r.muzzleFlash = Math.max(0, r.muzzleFlash - dt);
         r.recoilKick = expDecay(r.recoilKick, 0, 14, dt);
+        r.fallAngle = !r.alive ? Math.min(86, (r.fallAngle || 0) + 340 * dt) : expDecay(r.fallAngle || 0, 0, 18, dt);
         const dx = r.tx - r.x, dz = r.tz - r.z, dist = Math.hypot(dx, dz);
         r.x = expDecay(r.x, r.tx, 14, dt);
         r.y = expDecay(r.y, r.ty, 14, dt);
@@ -3400,17 +3574,19 @@ function lerpAngleDeg(a, b, t) {
   return a + diff * clamp(t, 0, 1);
 }
 function enemyFireShot(t, dist) {
-  if (!hasLineOfSight(t.x, 1.48 - t.crouch * 0.34, t.z, G.px, G.py - 0.12, G.pz)) return;
+  const ty0 = t.y || 0;
+  if (!hasLineOfSight(t.x, ty0 + 1.48 - t.crouch * 0.34, t.z, G.px, G.py - 0.12, G.pz)) return;
   t.muzzleFlash = 0.065; t.recoilKick = 1.0;
   sound.playM4(false);
   const yr = t.yaw * DEG, fx = Math.sin(yr), fz = Math.cos(yr), rx = Math.cos(yr), rz = -Math.sin(yr);
   const leanOff = -t.leanRoll * 0.011;
-  const mx = t.x + fx * 0.58 + rx * leanOff, my = 1.30 - t.crouch * 0.34, mz = t.z + fz * 0.58 + rz * leanOff;
+  const mx = t.x + fx * 0.58 + rx * leanOff, my = ty0 + 1.30 - t.crouch * 0.34, mz = t.z + fz * 0.58 + rz * leanOff;
   const miss = (Math.random()*2-1) * (0.28 + dist * 0.025);
   const tx = G.px + miss, ty = G.py - 0.14 + (Math.random()*2-1)*0.18, tz = G.pz + miss*0.6;
   const tr = G.tracers[G.tIdx]; G.tIdx = (G.tIdx+1)%G.tracers.length;
   tr.a = true; tr.enemy = true; tr.x0 = mx; tr.y0 = my; tr.z0 = mz; tr.x1 = tx; tr.y1 = ty; tr.z1 = tz; tr.age = 0; tr.life = 0.11;
 
+  if (G.isOnline && (G.onlineRespawnT > 0 || G.onlineHpProt > 0)) return;
   const moveEvade = Math.hypot(G.velX, G.velZ) > 1.2 ? 0.62 : 1.0;
   const crouchEvade = G.crouch ? 0.68 : 1.0;
   const hitChance = clamp((0.30 - dist * 0.011) * moveEvade * crouchEvade, 0.10, 0.28);
@@ -3419,8 +3595,9 @@ function enemyFireShot(t, dist) {
     G.damageFlash = 1.0; G.timeSinceHit = 0;
     A.spSwayX[1] = clamp(A.spSwayX[1] - (Math.random()*2-1)*5.0*0.038, -0.44, 0.44);
     A.spSwayY[1] = clamp(A.spSwayY[1] - 7.5*0.028, -0.34, 0.34);
+    triggerHitFlinch(Math.random() < 0.5 ? -1 : 1);
     if (G.isOnline) {
-      G.onlineDeaths++; G.onlineRespawnT = 2.2; G.firing = false;
+      G.onlineDeaths++; G.onlineRespawnT = 2.1; G.firing = false; G.ads = false;
       G.kfText = 'DOWNED BY HOSTILE'; G.kfA = 2.0;
     } else {
       G.phase = 'GAME_OVER'; G.firing = false;
@@ -3453,7 +3630,7 @@ function updateWorld(dt, canEnemiesShoot) {
       t.losTimer -= dt;
       if (t.losTimer <= 0) {
         t.losTimer = 0.09;
-        t.lastSees = canEnemiesShoot && distP < 44 && hasLineOfSight(t.x, 1.48 - t.crouch * 0.34, t.z, G.px, G.py - 0.12, G.pz);
+        t.lastSees = canEnemiesShoot && distP < 44 && hasLineOfSight(t.x, (t.y || 0) + 1.48 - t.crouch * 0.34, t.z, G.px, G.py - 0.12, G.pz);
       }
       const sees = canEnemiesShoot && t.lastSees;
       let goalX = t.cx, goalZ = t.cz, targetCrouch = 0.86, targetLeanDeg = 0, targetTorsoDeg = 8, speedMul = 1.0;
@@ -3476,7 +3653,7 @@ function updateWorld(dt, canEnemiesShoot) {
             }
             if (nextNode >= 0) {
               t.nodeIdx = nextNode; const cn = COVER_NODES[nextNode];
-              t.cx = cn.cx; t.cz = cn.cz; t.px = cn.px; t.pz = cn.pz; t.spd = cn.spd;
+              t.cx = cn.cx; t.cy = cn.cy || 0; t.cz = cn.cz; t.px = cn.px; t.py = cn.cy || 0; t.pz = cn.pz; t.spd = cn.spd;
               t.peekCount = 0; t.aiState = 3; t.stateTimer = 4.5;
             } else {
               t.aiState = 1; t.burstLeft = 1 + Math.floor(Math.random()*2); t.stateTimer = 1.55 + Math.random()*0.75;
@@ -3526,6 +3703,7 @@ function updateWorld(dt, canEnemiesShoot) {
         t.moveSpeedRatio = expDecay(t.moveSpeedRatio, 0, 8.5, dt);
       }
 
+      t.y = expDecay(t.y || 0, t.aiState === 1 ? t.py : t.cy, 8, dt);
       t.aimWeight = expDecay(t.aimWeight, (sees || t.aiState === 1) ? 1.0 : 0.20, 6.8, dt);
       const lookYaw = (sees || t.aiState === 1 || gDist < 0.18) ? Math.atan2(dxP, dzP)*57.29578 : Math.atan2(gx, gz)*57.29578;
       t.yaw = lerpAngleDeg(t.yaw, lookYaw, 7.8 * dt);
@@ -3533,7 +3711,7 @@ function updateWorld(dt, canEnemiesShoot) {
       t.fallVel += 420 * dt;
       const targetAngle = 86;
       t.fallAngle = Math.min(targetAngle, t.fallAngle + t.fallVel * dt);
-      if (t.fallAngle >= targetAngle && t.fallVel > 40) { t.fallVel = -t.fallVel * 0.18; spawnSmoke(t.x, 0.12, t.z, false); }
+      if (t.fallAngle >= targetAngle && t.fallVel > 40) { t.fallVel = -t.fallVel * 0.18; spawnSmoke(t.x, (t.y || 0) + 0.12, t.z, false); }
       const prog = clamp(t.fallAngle / targetAngle, 0, 1);
       t.crumpleY = lerp(0, -0.18, smoothstep(prog * 1.4));
       t.fallRoll = lerp(0, t.targetRoll, prog);
@@ -3579,7 +3757,7 @@ function computeEnemyPose(t, out) {
 function buildEnemyRootMatrix(t, out) {
   matIdentity(out);
   const proneLift = clamp(t.fallAngle / 86, 0, 1) * 0.14;
-  matTranslate(out, t.x, t.crumpleY + proneLift, t.z);
+  matTranslate(out, t.x, (t.y || 0) + t.crumpleY + proneLift, t.z);
   matRotateY(out, t.yaw + t.fallYaw);
   matTranslate(out, 0, 0.24, 0);
   matRotateX(out, t.fallAngle * t.fallDirSign);
@@ -3664,34 +3842,37 @@ function computeRemotePose(r, out) {
 function drawRemoteAgent(r) {
   computeRemotePose(r, poseOut);
   const hipY = poseOut[0], torsoPitch = poseOut[1];
-  matIdentity(modM); matTranslate(modM, r.x, 0, r.z); matRotateY(modM, 180 - r.yaw);
-  matIdentity(locM); matTranslate(locM, 0, hipY, 0); matRotateZ(locM, r.lean); matRotateX(locM, torsoPitch); matTranslate(locM, 0, -0.88, 0);
+  const fa = r.fallAngle || 0, fallP = clamp(fa / 86, 0, 1);
+  matIdentity(modM); matTranslate(modM, r.x, (r.y || 0) + fallP * 0.14 - fallP * 0.16, r.z); matRotateY(modM, 180 - r.yaw);
+  if (fa > 0.2) { matTranslate(modM, 0, 0.24, 0); matRotateX(modM, -fa); matTranslate(modM, 0, -0.24, 0); }
+  matIdentity(locM); matTranslate(locM, 0, hipY, 0); matRotateZ(locM, r.lean * (1 - fallP)); matRotateX(locM, torsoPitch); matTranslate(locM, 0, -0.88, 0);
   matMul(torsoM, modM, locM);
   const fl = r.flash * 1.1;
   drawPbr(ENEMY_TORSO, torsoM, vpM, fl);
   drawPbr(REMOTE_VEST, torsoM, vpM, fl);
 
   matIdentity(locM); matTranslate(locM, 0, 1.48, 0);
-  matRotateX(locM, -torsoPitch * 0.72 - r.pitch * 0.45);
-  matRotateZ(locM, -r.lean * 0.56);
+  matRotateX(locM, -torsoPitch * 0.72 - r.pitch * 0.45 + fallP * 24);
+  matRotateZ(locM, -r.lean * 0.56 * (1 - fallP));
   matTranslate(locM, 0, -1.48, 0);
   matMul(chM, torsoM, locM);
   drawPbr(ENEMY_HEAD, chM, vpM, fl);
   drawPbr(REMOTE_CAP, chM, vpM, fl);
 
-  matIdentity(locM); matTranslate(locM, -0.105, hipY, 0); matRotateX(locM, poseOut[2]); matMul(chM, modM, locM); drawPbr(ENEMY_THIGH, chM, vpM, fl);
-  matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[3]); matMul(locM, chM, kneeM); drawPbr(ENEMY_SHIN, locM, vpM, fl);
-  matIdentity(locM); matTranslate(locM, 0.105, hipY, 0); matRotateX(locM, poseOut[4]); matMul(chM, modM, locM); drawPbr(ENEMY_THIGH, chM, vpM, fl);
-  matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[5]); matMul(locM, chM, kneeM); drawPbr(ENEMY_SHIN, locM, vpM, fl);
+  matIdentity(locM); matTranslate(locM, -0.105, hipY, 0); matRotateX(locM, poseOut[2] + fallP * 22); matMul(chM, modM, locM); drawPbr(ENEMY_THIGH, chM, vpM, fl);
+  matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[3] + fallP * 38); matMul(locM, chM, kneeM); drawPbr(ENEMY_SHIN, locM, vpM, fl);
+  matIdentity(locM); matTranslate(locM, 0.105, hipY, 0); matRotateX(locM, poseOut[4] - fallP * 14); matMul(chM, modM, locM); drawPbr(ENEMY_THIGH, chM, vpM, fl);
+  matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[5] + fallP * 28); matMul(locM, chM, kneeM); drawPbr(ENEMY_SHIN, locM, vpM, fl);
 
-  const breathArm = Math.sin(r.ph) * 1.4;
-  const armAim = -50 - torsoPitch * 0.75 - r.pitch * 0.75 - r.recoilKick * 8 + breathArm;
-  matIdentity(locM); matTranslate(locM, -0.24, 1.38, 0.02 - r.recoilKick * 0.028); matRotateX(locM, armAim);
+  const breathArm = r.alive ? Math.sin(r.ph) * 1.4 : 0;
+  const armAim = -50 - torsoPitch * 0.75 - r.pitch * 0.75 - r.recoilKick * 8 + fallP * 44 + breathArm;
+  matIdentity(locM); matTranslate(locM, -0.24, 1.38, 0.02 - r.recoilKick * 0.028); matRotateX(locM, armAim); matRotateZ(locM, fallP * 34);
   matMul(chM, torsoM, locM); drawPbr(ENEMY_ARM_L, chM, vpM, fl);
-  matIdentity(locM); matTranslate(locM, 0.24, 1.38, 0.02 - r.recoilKick * 0.028); matRotateX(locM, armAim);
+  matIdentity(locM); matTranslate(locM, 0.24, 1.38, 0.02 - r.recoilKick * 0.028); matRotateX(locM, armAim); matRotateZ(locM, -fallP * 38);
   matMul(chM, torsoM, locM); drawPbr(ENEMY_ARM_R, chM, vpM, fl);
   matIdentity(locM); matTranslate(locM, 0.14, 1.33, 0.16 - r.recoilKick * 0.036);
-  matRotateX(locM, -torsoPitch * 0.78 - r.pitch * 0.72 - r.recoilKick * 7 + breathArm);
+  matRotateX(locM, -torsoPitch * 0.78 - r.pitch * 0.72 - r.recoilKick * 7 + fallP * 35 + breathArm);
+  matRotateY(locM, fallP * 42);
   matMul(chM, torsoM, locM); drawPbr(ENEMY_RIFLE, chM, vpM);
 }
 
@@ -3712,7 +3893,7 @@ function drawNameplates() {
   npCtx.textAlign = 'center';
   for (const r of G.remotes) {
     if (!r.alive) continue;
-    const wx = r.x, wy = 1.96 - r.crouch * 0.34, wz = r.z;
+    const wx = r.x, wy = (r.y || 0) + 1.96 - r.crouch * 0.34, wz = r.z;
     const cw = vpM[3]*wx + vpM[7]*wy + vpM[11]*wz + vpM[15];
     if (cw <= 0.15) continue;
     const cx = vpM[0]*wx + vpM[4]*wy + vpM[8]*wz + vpM[12];
@@ -3779,16 +3960,19 @@ function renderScene() {
       drawEnemyShadowLeg(t, 0.105, poseOut[0], poseOut[4], poseOut[5], -1);
     }
     for (const r of G.remotes) {
-      if (!r.alive) continue;
+      const fa = r.fallAngle || 0;
+      if (!r.alive && fa > 65) continue;
       computeRemotePose(r, poseOut);
-      matIdentity(modM); matTranslate(modM, r.x, 0, r.z); matRotateY(modM, 180 - r.yaw);
-      matIdentity(locM); matTranslate(locM, 0, poseOut[0], 0); matRotateZ(locM, r.lean); matRotateX(locM, poseOut[1]); matTranslate(locM, 0, -0.88, 0);
+      const fallP = clamp(fa / 86, 0, 1);
+      matIdentity(modM); matTranslate(modM, r.x, (r.y || 0) + fallP * 0.14 - fallP * 0.16, r.z); matRotateY(modM, 180 - r.yaw);
+      if (fa > 0.2) { matTranslate(modM, 0, 0.24, 0); matRotateX(modM, -fa); matTranslate(modM, 0, -0.24, 0); }
+      matIdentity(locM); matTranslate(locM, 0, poseOut[0], 0); matRotateZ(locM, r.lean * (1 - fallP)); matRotateX(locM, poseOut[1]); matTranslate(locM, 0, -0.88, 0);
       matMul(torsoM, modM, locM);
       drawShadow(ENEMY_TORSO, torsoM); drawShadow(ENEMY_HEAD, torsoM);
-      matIdentity(locM); matTranslate(locM, -0.105, poseOut[0], 0); matRotateX(locM, poseOut[2]); matMul(chM, modM, locM); drawShadow(ENEMY_THIGH, chM);
-      matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[3]); matMul(locM, chM, kneeM); drawShadow(ENEMY_SHIN, locM);
-      matIdentity(locM); matTranslate(locM, 0.105, poseOut[0], 0); matRotateX(locM, poseOut[4]); matMul(chM, modM, locM); drawShadow(ENEMY_THIGH, chM);
-      matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[5]); matMul(locM, chM, kneeM); drawShadow(ENEMY_SHIN, locM);
+      matIdentity(locM); matTranslate(locM, -0.105, poseOut[0], 0); matRotateX(locM, poseOut[2] + fallP * 22); matMul(chM, modM, locM); drawShadow(ENEMY_THIGH, chM);
+      matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[3] + fallP * 38); matMul(locM, chM, kneeM); drawShadow(ENEMY_SHIN, locM);
+      matIdentity(locM); matTranslate(locM, 0.105, poseOut[0], 0); matRotateX(locM, poseOut[4] - fallP * 14); matMul(chM, modM, locM); drawShadow(ENEMY_THIGH, chM);
+      matIdentity(kneeM); matTranslate(kneeM, 0, -0.44, 0); matRotateX(kneeM, poseOut[5] + fallP * 28); matMul(locM, chM, kneeM); drawShadow(ENEMY_SHIN, locM);
     }
     for (const dr of G.drums) if (dr.alive) { matIdentity(modM); matTranslate(modM, dr.x, 0, dr.z); drawShadow(DRUM_PART, modM); }
 
@@ -3816,7 +4000,7 @@ function renderScene() {
   matIdentity(modM);
   for (const p of envStatic) drawPbr(p, modM, vpM);
   for (const t of G.targets) drawEnemyAgent(t);
-  for (const r of G.remotes) if (r.alive) drawRemoteAgent(r);
+  for (const r of G.remotes) drawRemoteAgent(r);
   for (const dr of G.drums) if (dr.alive) { matIdentity(modM); matTranslate(modM, dr.x, 0, dr.z); drawPbr(DRUM_PART, modM, vpM); }
   for (const c of G.casings) if (c.a) { matIdentity(modM); matTranslate(modM, c.x, c.y, c.z); matRotateX(modM, c.rx); matRotateY(modM, c.ry); drawPbr(CASING_PART, modM, vpM); }
 
@@ -3835,12 +4019,12 @@ function renderScene() {
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
   for (const t of G.targets) if (t.alive && t.muzzleFlash > 0) {
     const yr = t.yaw * DEG, fx = Math.sin(yr), fz = Math.cos(yr), rx = Math.cos(yr), rz = -Math.sin(yr), leanOff = -t.leanRoll * 0.011;
-    matIdentity(modM); matTranslate(modM, t.x + fx*0.72 + rx*leanOff, 1.30 - t.crouch*0.34, t.z + fz*0.72 + rz*leanOff); matRotateY(modM, -G.yaw); matScale(modM, 0.42, 0.42, 1);
+    matIdentity(modM); matTranslate(modM, t.x + fx*0.72 + rx*leanOff, (t.y || 0) + 1.30 - t.crouch*0.34, t.z + fz*0.72 + rz*leanOff); matRotateY(modM, -G.yaw); matScale(modM, 0.42, 0.42, 1);
     matMul(mvpM, vpM, modM); drawUnlit(QUAD_MESH, mvpM, TEX.flashStar, 1, 0.78, 0.32, 0.95);
   }
   for (const r of G.remotes) if (r.alive && r.muzzleFlash > 0) {
     const yr = (180 - r.yaw) * DEG, fx = Math.sin(yr), fz = Math.cos(yr);
-    matIdentity(modM); matTranslate(modM, r.x + fx*0.72, 1.30 - r.crouch*0.34, r.z + fz*0.72); matRotateY(modM, -G.yaw); matScale(modM, 0.42, 0.42, 1);
+    matIdentity(modM); matTranslate(modM, r.x + fx*0.72, (r.y || 0) + 1.30 - r.crouch*0.34, r.z + fz*0.72); matRotateY(modM, -G.yaw); matScale(modM, 0.42, 0.42, 1);
     matMul(mvpM, vpM, modM); drawUnlit(QUAD_MESH, mvpM, TEX.flashStar, 0.45, 0.80, 1.0, 0.95);
   }
   for (const tr of G.tracers) if (tr.a) {
@@ -3940,7 +4124,7 @@ function renderScene() {
 
 const hudPrev = {
   hp:-1, hpRed:null, dmg:'', score:-1, wave:-1, fps:-1, streak:-1, vig:'', chHide:null, spr:'',
-  hmA:'', hmCrit:null, kf:'', kfA:'', kfCol:'', ads:null, crouch:null, w:'',
+  hmA:'', hmCrit:null, kf:'', kfA:'', kfCol:'', ads:null, crouch:null, grounded:null, w:'',
   modeVis:null, mode:'', supp:null, focus:null, focusW:'', rld:null, rldOff:'',
   mag:'', magCol:'', res:'', goVis:null, roomMode:null, roomCode:'', ops:-1, respVis:null, respSec:''
 };
@@ -4011,6 +4195,7 @@ function syncHud() {
 
   if (hudPrev.ads !== G.ads) { hudPrev.ads = G.ads; $id('btnAds').classList.toggle('active', G.ads); }
   if (hudPrev.crouch !== G.crouch) { hudPrev.crouch = G.crouch; $id('btnCrouch').classList.toggle('active', G.crouch); }
+  if (hudPrev.grounded !== G.grounded) { hudPrev.grounded = G.grounded; $id('btnJump').classList.toggle('active', !G.grounded); }
   if (hudPrev.w !== G.weapon) {
     hudPrev.w = G.weapon;
     $id('wM4').classList.toggle('active', G.weapon==='M4A1');

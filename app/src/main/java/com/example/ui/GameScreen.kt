@@ -680,12 +680,12 @@ private fun GameplayHud(
                 .padding(start = 6.dp, bottom = 58.dp)
         )
 
-        // Right Action Cluster matching reference layout (CR, RLD, ADS, amber-ringed FIRE)
+        // Right Action Cluster matching reference layout (CR, JMP, RLD, ADS, amber-ringed FIRE)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 2.dp, bottom = 54.dp)
-                .size(width = 198.dp, height = 172.dp)
+                .size(width = 212.dp, height = 226.dp)
         ) {
             // Primary FIRE trigger button (hold for full-auto!)
             val fireBorder = if (hud.weapon == WeaponType.M4A1 && !hud.m4Suppressed) AmberGold else LaserGreen
@@ -733,7 +733,27 @@ private fun GameplayHud(
                 )
             }
 
-            // ADS button (far right above FIRE)
+            // JMP button (far right top above ADS)
+            TacticalRoundButton(
+                active = !hud.isGrounded,
+                onClick = { engine.triggerJump() },
+                onLookDrag = { dx, dy -> engine.addLookDelta(dx, dy) },
+                contentDescription = stringResource(R.string.cd_jump),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 6.dp)
+                    .testTag("jump_button")
+            ) {
+                Text(
+                    text = stringResource(R.string.label_jump),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = if (!hud.isGrounded) ObsidianBg else TungstenWhite
+                )
+            }
+
+            // ADS button (far right between JMP and FIRE)
             TacticalRoundButton(
                 active = hud.isAds,
                 onClick = { engine.toggleAds() },
@@ -741,7 +761,7 @@ private fun GameplayHud(
                 contentDescription = stringResource(R.string.cd_ads),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 18.dp, end = 2.dp)
+                    .padding(top = 68.dp, end = 2.dp)
                     .testTag("ads_button")
             ) {
                 Text(
@@ -759,7 +779,7 @@ private fun GameplayHud(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 32.dp, bottom = 8.dp)
+                    .padding(start = 42.dp, bottom = 8.dp)
             ) {
                 TacticalRoundButton(
                     active = false,
@@ -796,7 +816,7 @@ private fun GameplayHud(
                 contentDescription = stringResource(R.string.cd_crouch),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 16.dp, top = 4.dp)
+                    .padding(start = 24.dp, top = 54.dp)
                     .testTag("crouch_button")
             ) {
                 Text(

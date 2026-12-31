@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.game.audio.SoundEngine
 import com.example.game.math.AABB
 import com.example.game.math.Math3D
+import com.example.game.math.WalkSurface
 import com.example.online.RoomPlayer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,9 @@ class TacticalTarget(
     var patrolSpeed: Float,
     var phaseOffset: Float,
     var nodeIdx: Int = 0,
+    var y: Float = 0f,
+    var coverY: Float = 0f,
+    var peekY: Float = 0f,
     var hp: Float = 1f,
     var maxHp: Float = 1f,
     var alive: Boolean = true,
@@ -105,8 +109,12 @@ class GameEngine(context: Context) {
 
     // Player state (spawns in enlarged south courtyard behind tactical crate looking toward the compound!)
     var playerX = 0f
+    var footY = 0f
     var playerY = 1.65f
     var playerZ = 13.5f
+    private var verticalVel = 0f
+    var isGrounded = true
+    private var currentEyeHeight = 1.65f
     var yaw = 0f      // 0 faces -Z into the compound
     var pitch = 0f
     var playerHp = 100f
@@ -179,12 +187,15 @@ class GameEngine(context: Context) {
     @Volatile var onlineDeaths = 0
     @Volatile var localShotSeq = 0
     @Volatile var onlineRespawnTimer = 0f
+    private var respawnTimestampMs = 0L
     private var onlineSpawnSeed = 0
     @Volatile var remoteOperators: List<RemoteOperator> = emptyList()
     private val remoteMap = LinkedHashMap<String, RemoteOperator>()
     var onRemoteHit: ((targetUid: String, damage: Int, crit: Boolean) -> Unit)? = null
+    var onLocalRespawn: (() -> Unit)? = null
 
     private var worldColliders: List<AABB> = emptyList()
+    private var walkSurfaces: List<WalkSurface> = emptyList()
 
     // Armed tactical hostiles & explosive canisters
     val targets = mutableListOf<TacticalTarget>()
@@ -211,6 +222,47 @@ class GameEngine(context: Context) {
     private val tmpNorm = FloatArray(3)
     private val tmpTargetBox = AABB(0f, 0f, 0f, 0f, 0f, 0f)
 
+    private data class CoverNode(
+        val cx: Float, val cz: Float,
+        val px: Float, val pz: Float,
+        val spd: Float,
+        val neighbors: IntArray,
+        val cy: Float = 0f
+    )
+
+    // 20 interconnected ground + 2nd-floor cover & flanking nodes (verified 0-collision peeks & transitions)
+    private val coverNodes = listOf(
+        CoverNode(-5.2f, 0.8f, -7.2f, 0.8f, 2.55f, intArrayOf(1)),            // 0: Living Room front pier -> left window
+        CoverNode(-5.2f, -6.4f, -2.2f, -6.4f, 2.75f, intArrayOf(0, 6)),       // 1: Living Room arch -> grand corridor
+        CoverNode(-12.8f, -10.2f, -13.2f, -7.8f, 2.70f, intArrayOf(10)),      // 2: Left breach corner -> side breach door
+        CoverNode(5.2f, 0.8f, 7.2f, 0.8f, 2.55f, intArrayOf(4)),              // 3: Kitchen front pier -> right window
+        CoverNode(5.2f, -6.4f, 2.2f, -6.4f, 2.75f, intArrayOf(3, 8)),         // 4: Kitchen arch -> grand corridor
+        CoverNode(12.4f, -9.8f, 12.4f, -7.8f, 2.70f, intArrayOf(8, 12)),      // 5: Right breach corner -> side breach door
+        CoverNode(-8.8f, -16.2f, -8.8f, -12.8f, 2.65f, intArrayOf(1, 7)),     // 6: Bedroom crosswall -> left doorway
+        CoverNode(-5.0f, -21.4f, -2.2f, -21.4f, 2.70f, intArrayOf(6, 9)),     // 7: Bedroom rear arch -> rear corridor
+        CoverNode(8.8f, -16.2f, 8.8f, -12.8f, 2.65f, intArrayOf(4, 5, 9)),    // 8: Den crosswall -> right doorway
+        CoverNode(5.0f, -21.4f, 2.2f, -21.4f, 2.70f, intArrayOf(7, 8)),       // 9: Den rear arch -> rear corridor
+        CoverNode(-16.4f, -8.4f, -14.5f, -8.4f, 2.85f, intArrayOf(2, 11)),    // 10: Left Alley breach cover -> doorway peek
+        CoverNode(-16.4f, -17.6f, -16.4f, -13.6f, 2.95f, intArrayOf(10, 14)), // 11: Left Alley mid crate -> advance peek
+        CoverNode(16.4f, -8.4f, 14.5f, -8.4f, 2.85f, intArrayOf(5, 13)),      // 12: Right Alley breach cover -> doorway peek
+        CoverNode(19.6f, -18.5f, 18.1f, -17.2f, 2.95f, intArrayOf(12)),       // 13: Right Alley east crate -> flank peek (clear of stairs)
+        CoverNode(-16.4f, -31.8f, -16.4f, -26.8f, 2.90f, intArrayOf(11, 15)), // 14: Left Alley rear crate -> alley flank
+        CoverNode(-14.2f, -40.6f, -14.2f, -37.2f, 2.80f, intArrayOf(14)),     // 15: Rear courtyard cargo crate -> flank peek
+        CoverNode(-3.2f, -1.2f, -0.2f, 2.8f, 2.55f, intArrayOf(17), cy = 3.80f),   // 16: 2nd Floor South Balcony Overlook
+        CoverNode(-8.5f, -12.2f, -9.0f, -9.2f, 2.60f, intArrayOf(16, 18), cy = 3.80f), // 17: 2nd Floor SW Wing -> front window
+        CoverNode(-8.5f, -26.2f, -5.8f, -24.5f, 2.65f, intArrayOf(17, 19), cy = 3.80f), // 18: 2nd Floor NW Wing -> gallery arch
+        CoverNode(8.5f, -12.2f, 8.5f, -9.2f, 2.60f, intArrayOf(16), cy = 3.80f)     // 19: 2nd Floor SE Wing -> landing/window
+    )
+
+    private val onlineSpawns = arrayOf(
+        floatArrayOf(0f, 0f, 13.5f, 0f),
+        floatArrayOf(0f, 0f, -41.5f, 180f),
+        floatArrayOf(-18.5f, 0f, -15.0f, 90f),
+        floatArrayOf(18.5f, 0f, -15.0f, -90f),
+        floatArrayOf(-10.5f, 3.80f, -6.5f, 25f),
+        floatArrayOf(0f, 3.80f, -25.0f, 180f)
+    )
+
     init {
         animator.onReloadComplete = {
             completeReload()
@@ -228,32 +280,24 @@ class GameEngine(context: Context) {
         worldColliders = colliders
     }
 
-    private data class CoverNode(
-        val cx: Float, val cz: Float,
-        val px: Float, val pz: Float,
-        val spd: Float,
-        val neighbors: IntArray
-    )
+    fun setWalkSurfaces(surfaces: List<WalkSurface>) {
+        walkSurfaces = surfaces
+    }
 
-    // 16 interconnected cover & flanking nodes (verified 0-collision peeks & transitions, all hidden from spawn)
-    private val coverNodes = listOf(
-        CoverNode(-5.2f, 0.8f, -7.2f, 0.8f, 2.55f, intArrayOf(1)),            // 0: Living Room front pier -> left window
-        CoverNode(-5.2f, -6.4f, -2.2f, -6.4f, 2.75f, intArrayOf(0, 6)),       // 1: Living Room arch -> grand corridor
-        CoverNode(-12.8f, -10.2f, -13.2f, -7.8f, 2.70f, intArrayOf(10)),      // 2: Left breach corner -> side breach door
-        CoverNode(5.2f, 0.8f, 7.2f, 0.8f, 2.55f, intArrayOf(4)),              // 3: Kitchen front pier -> right window
-        CoverNode(5.2f, -6.4f, 2.2f, -6.4f, 2.75f, intArrayOf(3, 8)),         // 4: Kitchen arch -> grand corridor
-        CoverNode(12.4f, -9.8f, 12.4f, -7.8f, 2.70f, intArrayOf(8, 12)),      // 5: Right breach corner -> side breach door
-        CoverNode(-8.8f, -16.2f, -8.8f, -12.8f, 2.65f, intArrayOf(1, 7)),     // 6: Bedroom crosswall -> left doorway
-        CoverNode(-5.0f, -21.4f, -2.2f, -21.4f, 2.70f, intArrayOf(6, 9)),     // 7: Bedroom rear arch -> rear corridor
-        CoverNode(8.8f, -16.2f, 8.8f, -12.8f, 2.65f, intArrayOf(4, 5, 9)),    // 8: Den crosswall -> right doorway
-        CoverNode(5.0f, -21.4f, 2.2f, -21.4f, 2.70f, intArrayOf(7, 8)),       // 9: Den rear arch -> rear corridor
-        CoverNode(-16.4f, -8.4f, -14.5f, -8.4f, 2.85f, intArrayOf(2, 11)),    // 10: Left Alley breach cover -> doorway peek
-        CoverNode(-16.4f, -17.6f, -16.4f, -13.6f, 2.95f, intArrayOf(10, 14)), // 11: Left Alley mid crate -> advance peek
-        CoverNode(16.4f, -8.4f, 14.5f, -8.4f, 2.85f, intArrayOf(5, 13)),      // 12: Right Alley breach cover -> doorway peek
-        CoverNode(16.4f, -17.6f, 16.4f, -13.6f, 2.95f, intArrayOf(12)),       // 13: Right Alley mid crate -> advance peek
-        CoverNode(-16.4f, -31.8f, -16.4f, -26.8f, 2.90f, intArrayOf(11, 15)), // 14: Left Alley rear crate -> alley flank
-        CoverNode(-14.2f, -40.6f, -14.2f, -37.2f, 2.80f, intArrayOf(14))      // 15: Rear courtyard cargo crate -> flank peek
-    )
+    private fun resolveGroundHeight(x: Float, z: Float, curFootY: Float): Float {
+        var best = 0f
+        for (s in walkSurfaces) {
+            if (x >= s.minX - 0.16f && x <= s.maxX + 0.16f && z >= s.minZ - 0.16f && z <= s.maxZ + 0.16f) {
+                val sy = s.heightAt(z)
+                if (sy <= curFootY + 0.65f && sy > best) {
+                    best = sy
+                }
+            }
+        }
+        return best
+    }
+
+
 
     private fun computeLeanRollForTarget(t: TacticalTarget, targetX: Float, targetZ: Float): Float {
         val fx = targetX - t.coverX
@@ -274,7 +318,7 @@ class GameEngine(context: Context) {
         // Spawn strictly on cover nodes hidden from player's current position (never in front of player!)
         val candidateIndices = coverNodes.indices.sortedBy { i ->
             val s = coverNodes[i]
-            val hidden = !hasLineOfSight(s.cx, 1.48f, s.cz, playerX, playerY - 0.12f, playerZ)
+            val hidden = !hasLineOfSight(s.cx, s.cy + 1.48f, s.cz, playerX, playerY - 0.12f, playerZ)
             val dx = s.cx - playerX; val dz = s.cz - playerZ
             val dist = sqrt(dx * dx + dz * dz)
             (if (hidden) 0f else 1000f) - dist
@@ -291,6 +335,9 @@ class GameEngine(context: Context) {
                     patrolSpeed = s.spd,
                     phaseOffset = idx * 0.9f,
                     nodeIdx = nodeIdx,
+                    y = s.cy,
+                    coverY = s.cy,
+                    peekY = s.cy,
                     hp = 1f, maxHp = 1f,
                     yaw = faceAngle,
                     crouch = 0.86f,
@@ -309,19 +356,15 @@ class GameEngine(context: Context) {
         }
     }
 
-    private val onlineSpawns = arrayOf(
-        floatArrayOf(0f, 13.5f, 0f),
-        floatArrayOf(0f, -41.5f, 180f),
-        floatArrayOf(-18.5f, -15.0f, 90f),
-        floatArrayOf(18.5f, -15.0f, -90f),
-        floatArrayOf(-12.5f, 10.5f, 25f),
-        floatArrayOf(12.5f, -38.5f, 155f)
-    )
+
 
     private fun applySpawnIndex(idx: Int) {
         val sp = onlineSpawns[((idx % onlineSpawns.size) + onlineSpawns.size) % onlineSpawns.size]
-        playerX = sp[0]; playerZ = sp[1]; playerY = 1.65f
-        yaw = sp[2]; pitch = 0f
+        playerX = sp[0]; footY = sp[1]; playerZ = sp[2]
+        verticalVel = 0f; isGrounded = true
+        currentEyeHeight = 1.65f
+        playerY = footY + currentEyeHeight
+        yaw = sp[3]; pitch = 0f
         moveVelX = 0f; moveVelZ = 0f
     }
 
@@ -350,6 +393,7 @@ class GameEngine(context: Context) {
         ammoReserve[WeaponType.USPS] = WeaponType.USPS.reserveStart
         currentWeapon = WeaponType.M4A1
         animator.resetForWeapon(WeaponType.M4A1)
+        animator.resetDeathFall()
         animator.syncEmptyState(WeaponType.M4A1, WeaponType.M4A1.magSize)
         if (onlineMode == "COOP") {
             setupHouseEnemies(1)
@@ -367,6 +411,8 @@ class GameEngine(context: Context) {
         onlinePlayerCount = 0
         onlineRespawnTimer = 0f
         onRemoteHit = null
+        onLocalRespawn = null
+        animator.resetDeathFall()
         synchronized(remoteMap) {
             remoteMap.clear()
             remoteOperators = emptyList()
@@ -416,6 +462,9 @@ class GameEngine(context: Context) {
                         existing.x = nx; existing.y = ny; existing.z = nz
                         existing.yaw = p.yaw.toFloat()
                     }
+                    if (!existing.alive && p.alive) {
+                        existing.fallAngle = 0f
+                    }
                     existing.targetX = nx; existing.targetY = ny; existing.targetZ = nz
                     existing.targetYaw = p.yaw.toFloat()
                     existing.pitch = p.pitch.toFloat()
@@ -454,7 +503,7 @@ class GameEngine(context: Context) {
         val dy = sin(pitchRad)
         val dz = fz * cp
         val ox = r.x + fx * 0.70f
-        val oy = 1.32f - r.crouch * 0.34f
+        val oy = r.y + 1.32f - r.crouch * 0.34f
         val oz = r.z + fz * 0.70f
         spawnTracer(ox, oy, oz, ox + dx * 28f, oy + dy * 28f, oz + dz * 28f, isEnemy = true)
     }
@@ -472,22 +521,30 @@ class GameEngine(context: Context) {
         emitHud()
     }
 
+    private fun triggerOnlineDowned(feedText: String) {
+        playerHp = 0f
+        damageFlash = 1f
+        timeSinceHit = 0f
+        onlineDeaths++
+        onlineRespawnTimer = 2.1f
+        isFiringHeld = false
+        wantsAds = false
+        animator.triggerHitFlinch(if (Random.nextBoolean()) 1f else -1f)
+        killFeedText = feedText
+        killFeedAlpha = 2.1f
+        emitHud()
+    }
+
     fun syncSelfHealthFromServer(serverHp: Int, serverAlive: Boolean) {
         if (!isOnlineMatch || onlineRespawnTimer > 0f || onlineHpProtectedTimer > 0f) return
+        if (System.currentTimeMillis() - respawnTimestampMs < 2600L) return
         if (!serverAlive || serverHp <= 0) {
-            playerHp = 0f
-            damageFlash = 1f
-            onlineDeaths++
-            onlineRespawnTimer = 2.2f
-            isFiringHeld = false
-            killFeedText = "ELIMINATED • RESPAWNING"
-            killFeedAlpha = 2.2f
-            emitHud()
+            triggerOnlineDowned("ELIMINATED • RESPAWNING")
         } else if (serverHp < playerHp.toInt()) {
             playerHp = serverHp.toFloat()
             damageFlash = 0.85f
             timeSinceHit = 0f
-            animator.addLookSway((Random.nextFloat() * 2f - 1f) * 3.5f, -4.5f)
+            animator.triggerHitFlinch(if (Random.nextBoolean()) 1f else -1f)
             emitHud()
         }
     }
@@ -503,7 +560,9 @@ class GameEngine(context: Context) {
             remoteOperators = emptyList()
         }
         phase = GamePhase.PLAYING
-        playerX = 0f; playerZ = 13.5f; playerY = 1.65f
+        playerX = 0f; footY = 0f; playerZ = 13.5f
+        verticalVel = 0f; isGrounded = true; currentEyeHeight = 1.65f
+        playerY = 1.65f
         yaw = 0f; pitch = 0f
         playerHp = 100f; damageFlash = 0f; timeSinceHit = 5f
         score = 0; wave = 1; waveClearTimer = 0f; waveTransitionPending = false
@@ -519,6 +578,7 @@ class GameEngine(context: Context) {
         moveVelX = 0f
         moveVelZ = 0f
         animator.resetForWeapon(WeaponType.M4A1)
+        animator.resetDeathFall()
         animator.syncEmptyState(WeaponType.M4A1, WeaponType.M4A1.magSize)
         setupHouseEnemies(1)
         decals.forEach { it.active = false }
@@ -545,7 +605,8 @@ class GameEngine(context: Context) {
         if (phase != GamePhase.PLAYING) return
         val cdx = Math3D.clamp(dx, -90f, 90f)
         val cdy = Math3D.clamp(dy, -90f, 90f)
-        val adsMul = if (wantsAds) 0.54f else 1.0f
+        val isDownedOnline = isOnlineMatch && onlineRespawnTimer > 0f
+        val adsMul = if (wantsAds && !isDownedOnline) 0.54f else if (isDownedOnline) 0.35f else 1.0f
         val sensScale = 0.16f * sensitivity * adsMul
         yaw += cdx * sensScale
         pitch = Math3D.clamp(pitch - cdy * sensScale, -55f, 65f)
@@ -570,6 +631,17 @@ class GameEngine(context: Context) {
     fun toggleCrouch() {
         if (phase != GamePhase.PLAYING) return
         isCrouching = !isCrouching
+        emitHud()
+    }
+
+    fun triggerJump() {
+        if (phase != GamePhase.PLAYING) return
+        if (isOnlineMatch && onlineRespawnTimer > 0f) return
+        if (!isGrounded) return
+        isGrounded = false
+        isCrouching = false
+        verticalVel = 7.35f
+        animator.triggerJump()
         emitHud()
     }
 
@@ -699,15 +771,20 @@ class GameEngine(context: Context) {
                 onlineRespawnTimer = (onlineRespawnTimer - dt).coerceAtLeast(0f)
                 damageFlash = Math3D.expDecay(damageFlash, 0.45f, 4f, dt)
                 if (onlineRespawnTimer <= 0f) {
+                    respawnTimestampMs = System.currentTimeMillis()
                     onlineSpawnSeed++
                     applySpawnIndex(onlineSpawnSeed)
                     playerHp = 100f
-                    onlineHpProtectedTimer = 1.6f
+                    onlineHpProtectedTimer = 1.8f
+                    isCrouching = false
+                    wantsAds = false
                     ammoMag[WeaponType.M4A1] = WeaponType.M4A1.magSize
                     ammoMag[WeaponType.USPS] = WeaponType.USPS.magSize
+                    animator.resetDeathFall()
                     animator.syncEmptyState(currentWeapon, ammoMag[currentWeapon] ?: 0)
                     killFeedText = "REDEPLOYED"
                     killFeedAlpha = 1.4f
+                    onLocalRespawn?.invoke()
                 }
             }
         }
@@ -733,7 +810,7 @@ class GameEngine(context: Context) {
             playerHp = (playerHp + dt * 10f).coerceAtMost(100f)
         }
 
-        // Grounded movement with collision
+        // Grounded + vertical staircase & jump physics
         val isDownedOnline = isOnlineMatch && onlineRespawnTimer > 0f
         val moveDt = dt * (if (isFocusActive) 0.65f else 1.0f)
         val effInX = if (isDownedOnline) 0f else moveInputX
@@ -759,8 +836,25 @@ class GameEngine(context: Context) {
             moveWithCollision(moveVelX * moveDt, moveVelZ * moveDt)
         }
 
-        val targetEyeY = if (isCrouching) 1.08f else 1.65f
-        playerY = Math3D.expDecay(playerY, targetEyeY, 10f, dt)
+        // Vertical gravity + staircase / deck surface tracking
+        val wasGrounded = isGrounded
+        verticalVel -= 19.5f * moveDt
+        footY += verticalVel * moveDt
+        val groundY = resolveGroundHeight(playerX, playerZ, footY)
+        if (footY <= groundY) {
+            if (!wasGrounded && verticalVel < -2.0f) {
+                animator.triggerLanding(-verticalVel)
+            }
+            footY = groundY
+            verticalVel = 0f
+            isGrounded = true
+        } else if (footY - groundY > 0.22f) {
+            isGrounded = false
+        }
+
+        val targetEyeHeight = if (isDownedOnline) 0.48f else if (isCrouching) 1.08f else 1.65f
+        currentEyeHeight = Math3D.expDecay(currentEyeHeight, targetEyeHeight, if (isDownedOnline) 6.0f else 10f, dt)
+        playerY = footY + currentEyeHeight
 
         val animMoveSpeed = Math3D.clamp(velSpeed / 5.8f, 0f, 1f)
         animator.update(
@@ -771,7 +865,9 @@ class GameEngine(context: Context) {
             forwardInput = effInY,
             wantsAds = wantsAds && !isDownedOnline,
             isCrouching = isCrouching,
-            isTitleScreen = false
+            isTitleScreen = false,
+            isGrounded = isGrounded,
+            isDowned = isDownedOnline
         )
 
         fireCooldown = (fireCooldown - dt * (if (isFocusActive) 0.52f else 1.0f)).coerceAtLeast(0f)
@@ -827,6 +923,11 @@ class GameEngine(context: Context) {
             r.y = Math3D.expDecay(r.y, r.targetY, 14f, dt)
             r.yaw = lerpAngleDeg(r.yaw, r.targetYaw, (15f * dt).coerceIn(0f, 1f))
             r.crouch = Math3D.expDecay(r.crouch, r.targetCrouch, 10f, dt)
+            if (!r.alive) {
+                r.fallAngle = (r.fallAngle + 340f * dt).coerceAtMost(86f)
+            } else {
+                r.fallAngle = Math3D.expDecay(r.fallAngle, 0f, 18f, dt)
+            }
             val dx = r.x - prevX; val dz = r.z - prevZ
             val step = sqrt(dx * dx + dz * dz)
             val spd = (step / dt).coerceIn(0f, 7f)
@@ -841,10 +942,12 @@ class GameEngine(context: Context) {
 
     private fun moveWithCollision(dx: Float, dz: Float) {
         val r = 0.40f
+        val bodyMin = footY + 0.42f
+        val bodyMax = footY + (if (isCrouching) 1.18f else 1.72f)
         val nextX = playerX + dx
         var hitX = false
         for (b in worldColliders) {
-            if (playerY > b.minY && 0.25f < b.maxY && nextX + r > b.minX && nextX - r < b.maxX && playerZ + r > b.minZ && playerZ - r < b.maxZ) {
+            if (bodyMax > b.minY && bodyMin < b.maxY && nextX + r > b.minX && nextX - r < b.maxX && playerZ + r > b.minZ && playerZ - r < b.maxZ) {
                 hitX = true; break
             }
         }
@@ -853,7 +956,7 @@ class GameEngine(context: Context) {
         val nextZ = playerZ + dz
         var hitZ = false
         for (b in worldColliders) {
-            if (playerY > b.minY && 0.25f < b.maxY && playerX + r > b.minX && playerX - r < b.maxX && nextZ + r > b.minZ && nextZ - r < b.maxZ) {
+            if (bodyMax > b.minY && bodyMin < b.maxY && playerX + r > b.minX && playerX - r < b.maxX && nextZ + r > b.minZ && nextZ - r < b.maxZ) {
                 hitZ = true; break
             }
         }
@@ -928,12 +1031,13 @@ class GameEngine(context: Context) {
             for (r in remotes) {
                 if (!r.alive) continue
                 val dx = r.x - playerX
+                val dy = r.y - footY
                 val dz = r.z - playerZ
                 val dist = sqrt(dx * dx + dz * dz)
-                if (dist < 3.4f) {
+                if (dist < 3.4f && abs(dy) < 1.8f) {
                     val dot = (dx * tmpFwd[0] + dz * tmpFwd[2]) / dist.coerceAtLeast(0.01f)
                     if (dot > 0.45f) {
-                        applyRemotePvpHit(r, dmg = 100, crit = true, r.x, 1.30f, r.z, tmpFwd[0], tmpFwd[2])
+                        applyRemotePvpHit(r, dmg = 100, crit = true, r.x, r.y + 1.30f, r.z, tmpFwd[0], tmpFwd[2])
                         return
                     }
                 }
@@ -942,12 +1046,13 @@ class GameEngine(context: Context) {
         for (t in targets) {
             if (!t.alive) continue
             val dx = t.x - playerX
+            val dy = t.y - footY
             val dz = t.z - playerZ
             val dist = sqrt(dx * dx + dz * dz)
-            if (dist < 3.4f) {
+            if (dist < 3.4f && abs(dy) < 1.8f) {
                 val dot = (dx * tmpFwd[0] + dz * tmpFwd[2]) / dist.coerceAtLeast(0.01f)
                 if (dot > 0.45f) {
-                    applyTargetHit(t, WeaponType.KARAMBIT.damage, crit = true, t.x, 1.30f, t.z, tmpFwd[0], tmpFwd[2])
+                    applyTargetHit(t, WeaponType.KARAMBIT.damage, crit = true, t.x, t.y + 1.30f, t.z, tmpFwd[0], tmpFwd[2])
                     return
                 }
             }
@@ -970,7 +1075,7 @@ class GameEngine(context: Context) {
                 hitNx = tmpNorm[0]; hitNy = tmpNorm[1]; hitNz = tmpNorm[2]
             }
         }
-        if (dy < -1e-4f) {
+        if (dy < -1e-4f && oy > 0f) {
             val fd = -oy / dy
             if (fd in 0f..bestDist) {
                 bestDist = fd
@@ -987,7 +1092,7 @@ class GameEngine(context: Context) {
             val rx = cos(yRad); val rz = -sin(yRad)
             val leanShift = -sin(t.leanRoll * Math3D.DEG_TO_RAD) * 0.44f
             val headX = t.x + rx * leanShift
-            val headY = 1.60f - crouchDrop
+            val headY = t.y + 1.60f - crouchDrop
             val headZ = t.z + rz * leanShift
             val hd = Math3D.intersectRaySphere(ox, oy, oz, dx, dy, dz, headX, headY, headZ, 0.20f, bestDist)
             if (hd in 0f..bestDist) {
@@ -997,8 +1102,8 @@ class GameEngine(context: Context) {
             val midZ = t.z + rz * (leanShift * 0.5f)
             val padX = 0.31f + abs(rx * leanShift) * 0.5f
             val padZ = 0.26f + abs(rz * leanShift) * 0.5f
-            tmpTargetBox.minX = midX - padX; tmpTargetBox.minY = 0.06f; tmpTargetBox.minZ = midZ - padZ
-            tmpTargetBox.maxX = midX + padX; tmpTargetBox.maxY = 1.48f - crouchDrop; tmpTargetBox.maxZ = midZ + padZ
+            tmpTargetBox.minX = midX - padX; tmpTargetBox.minY = t.y + 0.06f; tmpTargetBox.minZ = midZ - padZ
+            tmpTargetBox.maxX = midX + padX; tmpTargetBox.maxY = t.y + 1.48f - crouchDrop; tmpTargetBox.maxZ = midZ + padZ
             val bd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, tmpTargetBox, bestDist, tmpNorm)
             if (bd in 0f..bestDist) {
                 bestDist = bd; hitKind = 2; hitTarget = t; hitNx = tmpNorm[0]; hitNy = tmpNorm[1]; hitNz = tmpNorm[2]
@@ -1011,13 +1116,13 @@ class GameEngine(context: Context) {
             for (r in remotes) {
                 if (!r.alive) continue
                 val crouchDrop = r.crouch * 0.34f
-                val headY = 1.60f - crouchDrop
+                val headY = r.y + 1.60f - crouchDrop
                 val hd = Math3D.intersectRaySphere(ox, oy, oz, dx, dy, dz, r.x, headY, r.z, 0.21f, bestDist)
                 if (hd in 0f..bestDist) {
                     bestDist = hd; hitKind = 7; hitRemote = r; hitNx = -dx; hitNy = 0f; hitNz = -dz
                 }
-                tmpTargetBox.minX = r.x - 0.32f; tmpTargetBox.minY = 0.06f; tmpTargetBox.minZ = r.z - 0.30f
-                tmpTargetBox.maxX = r.x + 0.32f; tmpTargetBox.maxY = 1.48f - crouchDrop; tmpTargetBox.maxZ = r.z + 0.30f
+                tmpTargetBox.minX = r.x - 0.32f; tmpTargetBox.minY = r.y + 0.06f; tmpTargetBox.minZ = r.z - 0.30f
+                tmpTargetBox.maxX = r.x + 0.32f; tmpTargetBox.maxY = r.y + 1.48f - crouchDrop; tmpTargetBox.maxZ = r.z + 0.30f
                 val bd = Math3D.intersectRayAABB(ox, oy, oz, dx, dy, dz, tmpTargetBox, bestDist, tmpNorm)
                 if (bd in 0f..bestDist) {
                     bestDist = bd; hitKind = 6; hitRemote = r; hitNx = tmpNorm[0]; hitNy = tmpNorm[1]; hitNz = tmpNorm[2]
@@ -1042,11 +1147,11 @@ class GameEngine(context: Context) {
         // Alert/suppress alive enemies if a bullet passes dangerously close to them!
         for (t in targets) {
             if (!t.alive || t === hitTarget) continue
-            val ex = t.x - ox; val ey = (1.25f - t.crouch * 0.26f) - oy; val ez = t.z - oz
+            val ex = t.x - ox; val ey = (t.y + 1.25f - t.crouch * 0.26f) - oy; val ez = t.z - oz
             val proj = ex * dx + ey * dy + ez * dz
             if (proj > 0f && proj < bestDist + 0.8f) {
                 val px = ox + dx * proj - t.x
-                val py = oy + dy * proj - (1.25f - t.crouch * 0.26f)
+                val py = oy + dy * proj - (t.y + 1.25f - t.crouch * 0.26f)
                 val pz = oz + dz * proj - t.z
                 if (px * px + py * py + pz * pz < 4.5f) {
                     t.panicTimer = 1.35f
@@ -1258,7 +1363,7 @@ class GameEngine(context: Context) {
                 t.losTimer -= dt
                 if (t.losTimer <= 0f) {
                     t.losTimer = 0.09f
-                    val eyeY = 1.48f - t.crouch * 0.34f
+                    val eyeY = t.y + 1.48f - t.crouch * 0.34f
                     t.cachedSees = canEnemiesShoot && distP < 44f && hasLineOfSight(t.x, eyeY, t.z, playerX, playerY - 0.12f, playerZ)
                 }
                 val seesPlayer = canEnemiesShoot && t.cachedSees
@@ -1296,6 +1401,7 @@ class GameEngine(context: Context) {
                                     val cn = coverNodes[nextNode]
                                     t.coverX = cn.cx; t.coverZ = cn.cz
                                     t.peekX = cn.px; t.peekZ = cn.pz
+                                    t.coverY = cn.cy; t.peekY = cn.cy
                                     t.patrolSpeed = cn.spd
                                     t.peekCount = 0
                                     t.aiState = 3
@@ -1372,6 +1478,7 @@ class GameEngine(context: Context) {
                 t.leanRoll = Math3D.expDecay(t.leanRoll, targetLeanDeg, 6.8f, dt)
                 t.torsoLean = Math3D.expDecay(t.torsoLean, targetTorsoDeg, 6.2f, dt)
 
+                t.y = Math3D.expDecay(t.y, if (t.aiState == 1) t.peekY else t.coverY, 8f, dt)
                 val gx = goalX - t.x
                 val gz = goalZ - t.z
                 val gDist = sqrt(gx * gx + gz * gz)
@@ -1403,7 +1510,7 @@ class GameEngine(context: Context) {
                 t.fallAngle = (t.fallAngle + t.fallVel * dt).coerceAtMost(targetAngle)
                 if (t.fallAngle >= targetAngle && t.fallVel > 40f) {
                     t.fallVel = -t.fallVel * 0.18f // subtle floor thud settle
-                    spawnSmoke(t.x, 0.12f, t.z, big = false)
+                    spawnSmoke(t.x, t.y + 0.12f, t.z, big = false)
                 }
                 val prog = (t.fallAngle / targetAngle).coerceIn(0f, 1f)
                 t.crumpleY = Math3D.lerp(0f, -0.18f, Math3D.smoothstep(prog * 1.4f))
@@ -1423,7 +1530,7 @@ class GameEngine(context: Context) {
     }
 
     private fun enemyFireShot(t: TacticalTarget, dist: Float) {
-        val eyeY = 1.48f - t.crouch * 0.34f
+        val eyeY = t.y + 1.48f - t.crouch * 0.34f
         // Double-check live LOS right as trigger pulls so player stepping into cover is protected
         if (!hasLineOfSight(t.x, eyeY, t.z, playerX, playerY - 0.12f, playerZ)) return
         t.muzzleFlash = 0.065f
@@ -1436,7 +1543,7 @@ class GameEngine(context: Context) {
         val rz = -sin(yawRad)
         val leanOff = -t.leanRoll * 0.011f
         val muzzleX = t.x + fx * 0.58f + rx * leanOff
-        val muzzleY = 1.30f - t.crouch * 0.34f
+        val muzzleY = t.y + 1.30f - t.crouch * 0.34f
         val muzzleZ = t.z + fz * 0.58f + rz * leanOff
 
         val miss = (Random.nextFloat() * 2f - 1f) * (0.28f + dist * 0.025f)
@@ -1446,26 +1553,25 @@ class GameEngine(context: Context) {
         spawnTracer(muzzleX, muzzleY, muzzleZ, tx, ty, tz, isEnemy = true)
 
         // Realistic 1-shot player lethality! Moving/crouching reduces enemy hit probability.
+        if (isOnlineMatch && (onlineRespawnTimer > 0f || onlineHpProtectedTimer > 0f)) return
         var hitChance = (0.30f - dist * 0.011f).coerceIn(0.10f, 0.28f)
         val pSpeed = sqrt(moveVelX * moveVelX + moveVelZ * moveVelZ)
         if (pSpeed > 1.2f) hitChance *= 0.62f
         if (isCrouching) hitChance *= 0.68f
-        if (Random.nextFloat() < hitChance && (!isOnlineMatch || onlineHpProtectedTimer <= 0f)) {
-            playerHp = 0f
-            damageFlash = 1.0f
-            timeSinceHit = 0f
-            animator.addLookSway((Random.nextFloat() * 2f - 1f) * 5.0f, -7.5f)
-            isFiringHeld = false
+        if (Random.nextFloat() < hitChance) {
             if (isOnlineMatch) {
-                onlineDeaths++
-                onlineRespawnTimer = 2.2f
-                killFeedText = "DOWNED • RESPAWNING"
+                triggerOnlineDowned("DOWNED • RESPAWNING")
             } else {
+                playerHp = 0f
+                damageFlash = 1.0f
+                timeSinceHit = 0f
+                animator.triggerHitFlinch(if (Random.nextBoolean()) 1f else -1f)
+                isFiringHeld = false
                 phase = GamePhase.GAME_OVER
                 killFeedText = "KIA"
+                killFeedAlpha = 2.0f
+                emitHud()
             }
-            killFeedAlpha = 2.0f
-            emitHud()
         }
     }
 
@@ -1584,6 +1690,7 @@ class GameEngine(context: Context) {
             isAds = animator.adsBlend > 0.5f,
             adsBlend = animator.adsBlend,
             isCrouching = isCrouching,
+            isGrounded = isGrounded,
             isFocusActive = isFocusActive,
             focusEnergy = focusEnergy,
             playerHp = playerHp.toInt().coerceIn(0, 100),

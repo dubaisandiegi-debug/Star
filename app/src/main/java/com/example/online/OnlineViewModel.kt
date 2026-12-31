@@ -207,6 +207,33 @@ class OnlineViewModel(
                 }
             }
 
+            engine.onLocalRespawn = {
+                val r = (roomState.value as? UiState.Success)?.data
+                if (r != null && r.status == "ACTIVE" && engine.isOnlineMatch) {
+                    val members = if (userId in r.memberUids) r.memberUids else (listOf(userId) + r.memberUids).distinct()
+                    viewModelScope.launch {
+                        repository.syncSelfPlayer(
+                            roomId = r.code,
+                            memberUids = members,
+                            callsign = _callsign.value,
+                            x = engine.playerX.toDouble(),
+                            y = engine.footY.toDouble(),
+                            z = engine.playerZ.toDouble(),
+                            yaw = engine.yaw.toDouble(),
+                            pitch = engine.pitch.toDouble(),
+                            crouch = engine.animator.crouchBlend.toDouble(),
+                            leanRoll = 0.0,
+                            weapon = engine.currentWeapon.name,
+                            hp = 100,
+                            alive = true,
+                            kills = engine.onlineKills,
+                            deaths = engine.onlineDeaths,
+                            shotSeq = engine.localShotSeq
+                        )
+                    }
+                }
+            }
+
             if (syncJob == null || syncJob?.isActive != true) {
                 startSyncLoop(engine)
             }
@@ -218,6 +245,7 @@ class OnlineViewModel(
             syncJob = null
             lastLaunchedRoomKey = null
             engine.onRemoteHit = null
+            engine.onLocalRespawn = null
         }
     }
 
@@ -238,7 +266,7 @@ class OnlineViewModel(
                         memberUids = members,
                         callsign = _callsign.value,
                         x = engine.playerX.toDouble(),
-                        y = engine.playerY.toDouble(),
+                        y = engine.footY.toDouble(),
                         z = engine.playerZ.toDouble(),
                         yaw = engine.yaw.toDouble(),
                         pitch = engine.pitch.toDouble(),
@@ -246,7 +274,7 @@ class OnlineViewModel(
                         leanRoll = 0.0,
                         weapon = engine.currentWeapon.name,
                         hp = engine.playerHp.toInt().coerceIn(0, 100),
-                        alive = engine.playerHp > 0f,
+                        alive = engine.playerHp > 0f && engine.onlineRespawnTimer <= 0f,
                         kills = engine.onlineKills,
                         deaths = engine.onlineDeaths,
                         shotSeq = engine.localShotSeq

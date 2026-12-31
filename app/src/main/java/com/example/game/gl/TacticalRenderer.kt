@@ -123,6 +123,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         frameCounter = 0
 
         engine.setWorldColliders(env.colliders)
+        engine.setWalkSurfaces(env.walkSurfaces)
         lastNs = System.nanoTime()
     }
 
@@ -277,7 +278,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             }
             val remotes = engine.remoteOperators
             for (r in remotes) {
-                if (!r.alive) continue
+                if (!r.alive && r.fallAngle > 65f) continue
                 computeRemotePose(r, poseOut)
                 buildRemoteRootMatrix(r, modelMat)
                 buildRemoteTorsoMatrix(r, modelMat, poseOut[0], poseOut[1], torsoMat)
@@ -333,7 +334,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
         }
         val remotes = engine.remoteOperators
         for (r in remotes) {
-            if (r.alive) drawRemoteAgent(r)
+            drawRemoteAgent(r)
         }
 
         // Explosive Hazard Canisters
@@ -396,7 +397,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             Matrix.translateM(
                 modelMat, 0,
                 t.x + fx * 0.72f + rx * leanOff,
-                1.30f - t.crouch * 0.34f,
+                t.y + 1.30f - t.crouch * 0.34f,
                 t.z + fz * 0.72f + rz * leanOff
             )
             Matrix.rotateM(modelMat, 0, -engine.yaw, 0f, 1f, 0f)
@@ -418,7 +419,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
             Matrix.translateM(
                 modelMat, 0,
                 r.x + fx * 0.72f + rx * leanOff,
-                1.30f - r.crouch * 0.34f,
+                r.y + 1.30f - r.crouch * 0.34f,
                 r.z + fz * 0.72f + rz * leanOff
             )
             Matrix.rotateM(modelMat, 0, -engine.yaw, 0f, 1f, 0f)
@@ -703,7 +704,7 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
     private fun buildEnemyRootMatrix(t: com.example.game.TacticalTarget, out: FloatArray) {
         Matrix.setIdentityM(out, 0)
         val proneLift = (t.fallAngle / 86f).coerceIn(0f, 1f) * 0.14f
-        Matrix.translateM(out, 0, t.x, t.crumpleY + proneLift, t.z)
+        Matrix.translateM(out, 0, t.x, t.y + t.crumpleY + proneLift, t.z)
         Matrix.rotateM(out, 0, t.yaw + t.fallYaw, 0f, 1f, 0f)
         // Pivot ragdoll collapse cleanly around knees/pelvis
         Matrix.translateM(out, 0, 0f, 0.24f, 0f)
@@ -826,8 +827,16 @@ class TacticalRenderer(private val engine: GameEngine) : GLSurfaceView.Renderer 
 
     private fun buildRemoteRootMatrix(r: RemoteOperator, out: FloatArray) {
         Matrix.setIdentityM(out, 0)
-        Matrix.translateM(out, 0, r.x, 0f, r.z)
+        val collapseT = (r.fallAngle / 86f).coerceIn(0f, 1f)
+        val proneDrop = -collapseT * 0.06f
+        Matrix.translateM(out, 0, r.x, r.y + proneDrop, r.z)
         Matrix.rotateM(out, 0, 180f - r.yaw, 0f, 1f, 0f)
+        if (r.fallAngle > 0.5f) {
+            Matrix.translateM(out, 0, 0f, 0.24f, 0f)
+            Matrix.rotateM(out, 0, -r.fallAngle, 1f, 0f, 0f)
+            Matrix.rotateM(out, 0, collapseT * 14f, 0f, 0f, 1f)
+            Matrix.translateM(out, 0, 0f, -0.24f, 0f)
+        }
     }
 
     private fun buildRemoteTorsoMatrix(r: RemoteOperator, root: FloatArray, hipY: Float, torsoPitch: Float, out: FloatArray) {

@@ -18,4 +18,15 @@ class ExampleRobolectricTest {
     val appName = context.getString(R.string.app_name)
     assertTrue("Expected non-blank app_name", appName.isNotBlank())
   }
+
+  @Test
+  fun `game engine initializes cleanly and spawns enemies`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val engine = com.example.game.GameEngine(context)
+    assertTrue("Expected enemies to spawn during init", engine.targets.isNotEmpty())
+    engine.startGame()
+    assertTrue("Expected player grounded after startGame", engine.isGrounded)
+    engine.triggerJump()
+    assertTrue("Expected player airborne after triggerJump", !engine.isGrounded)
+  }
 }

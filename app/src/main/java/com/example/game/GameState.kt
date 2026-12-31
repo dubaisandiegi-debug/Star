@@ -89,7 +89,8 @@ data class RemoteOperator(
     var muzzleFlash: Float = 0f,
     var recoilKick: Float = 0f,
     var hitFlash: Float = 0f,
-    var phaseOffset: Float = 0f
+    var phaseOffset: Float = 0f,
+    var fallAngle: Float = 0f
 )
 
 data class HudSnapshot(
@@ -106,6 +107,7 @@ data class HudSnapshot(
     val isAds: Boolean = false,
     val adsBlend: Float = 0f,
     val isCrouching: Boolean = false,
+    val isGrounded: Boolean = true,
     val isFocusActive: Boolean = false,
     val focusEnergy: Float = 1f,
     val playerHp: Int = 100,

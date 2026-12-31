@@ -12,6 +12,20 @@ data class AABB(
     var maxX: Float, var maxY: Float, var maxZ: Float
 )
 
+data class WalkSurface(
+    val minX: Float, val maxX: Float,
+    val minZ: Float, val maxZ: Float,
+    val yAtMinZ: Float,
+    val yAtMaxZ: Float
+) {
+    fun heightAt(z: Float): Float {
+        if (yAtMinZ == yAtMaxZ) return yAtMinZ
+        val span = (maxZ - minZ).coerceAtLeast(0.001f)
+        val t = ((z - minZ) / span).coerceIn(0f, 1f)
+        return yAtMinZ + (yAtMaxZ - yAtMinZ) * t
+    }
+}
+
 object Math3D {
     const val DEG_TO_RAD = (Math.PI / 180.0).toFloat()
 

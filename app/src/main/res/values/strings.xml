@@ -31,6 +31,8 @@
     <string name="cd_focus">Toggle Agent Focus slow motion</string>
     <string name="cd_fire_mode">Switch fire mode</string>
     <string name="cd_crouch">Toggle crouch</string>
+    <string name="cd_jump">Jump</string>
+    <string name="label_jump">JMP</string>
     <string name="cd_pause">Pause menu</string>
     <string name="cd_mute">Toggle audio</string>
     <string name="cd_fullscreen">Toggle fullscreen</string>
